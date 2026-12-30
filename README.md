@@ -2,6 +2,17 @@
 
 用 Mac 或浏览器里的 Paseo 检查远程语音实验。服务器调用 FFmpeg，只通过 Paseo 的二进制 RPC 传输所选时间段与通道的 float32 采样点。波形、STFT、选区统计和播放在客户端完成。无需另外开放端口。
 
+## 从 GitHub 安装
+
+在运行 Paseo 守护进程的服务器上执行，安装前请确认你信任插件源码。需要 Paseo 0.23.0 或更新版本，且服务器 PATH 中有 `ffmpeg` 和 `ffprobe`。
+
+```bash
+paseo plugin install git:ioyy900205/speech-scope
+paseo plugin ls speech-scope
+```
+
+看到 `running` 后，在桌面端或网页端打开音频文件即可。插件只读访问音频，使用已有的 Paseo 连接。
+
 ## 典型用法
 
 1. 在资源管理器中打开音频，或在工作区命令中心搜索 **Speech Scope** 或 **语音分析**。如果已注册其他播放器，可以从工作区面板打开 Speech Scope。
@@ -18,11 +29,13 @@
 - WAV、FLAC、MP3、M4A、AAC、Ogg、Opus、AIFF 等使用 FFmpeg 的第一条音频流。无文件头的 .pcm / .raw 按交错采样读取，需手填采样率、通道数和编码。可选择 s16le、s24le、s32le、f32le、s16be、u8。分析使用源采样率，播放由 Web Audio 适配设备。
 - 只读分析，不剪辑、覆盖或导出录音。目录浏览与音频读取使用 daemon.manage 权限，允许访问服务器账户可读的工作区外路径。只应向可信用户授权。移动端原生视图不在支持范围。
 
-## 安装与验证
+## 本地开发与验证
 
-需要 Paseo 0.23.0 或更新版本，服务器 PATH 中有 ffmpeg 和 ffprobe。在本目录中运行以下命令。
+如需修改源码，可选择从本地目录安装。在服务器上运行以下命令。
 
 ```bash
+git clone https://github.com/ioyy900205/speech-scope.git
+cd speech-scope
 paseo plugin install "$PWD"
 paseo plugin ls speech-scope
 ```
