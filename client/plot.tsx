@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { analyzer, clamp, clock, palette } from "./dsp";
 export type Span = [number, number];
 type Props = {
+  compact: boolean;
   data: Float32Array;
   rate: number;
   view: Span;
@@ -16,9 +17,7 @@ type Props = {
   mode: string;
   onPick: (t: number, range: Span | null) => void;
 };
-const waveH = 84,
-  specH = 176,
-  ruler = 22;
+
 const hz = (f: number) => (f >= 1000 ? +(f / 1000).toFixed(2) + "k" : String(Math.round(f)));
 function canvasSetup(canvas: HTMLCanvasElement, w: number, h: number) {
   const scale = Math.min(2, window.devicePixelRatio || 1);
@@ -37,6 +36,7 @@ function wave(
   width: number,
   color: string,
   gain: number,
+  waveH: number,
 ) {
   const half = waveH / 2;
   c.fillStyle = color;
@@ -78,6 +78,7 @@ function wave(
 }
 
 export function Plot({
+  compact,
   data,
   rate,
   view: [lo, hi],
@@ -99,8 +100,9 @@ export function Plot({
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
   const drag = useRef<number | null>(null);
   const powers = useRef<Float32Array | null>(null);
-  const wh = mode === "频谱" ? 0 : waveH,
-    sh = mode === "波形" ? 0 : specH;
+  const ruler = compact ? 17 : 22;
+  const wh = mode === "频谱" ? 0 : compact ? 42 : 84;
+  const sh = mode === "波形" ? 0 : compact ? 76 : 176;
   const hzTop = maxHz || rate / 2;
   useEffect(() => {
     const r = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width)));
@@ -114,7 +116,7 @@ export function Plot({
       c.fillStyle = j === 2 ? "#394959" : "#202d3a";
       c.fillRect(0, (j * wh) / 4, width, 1);
     }
-    wave(c, data, lo * rate, ((hi - lo) * rate) / width, width, color, 10 ** (gain / 20));
+    wave(c, data, lo * rate, ((hi - lo) * rate) / width, width, color, 10 ** (gain / 20), wh);
   }, [data, width, rate, lo, hi, color, gain, wh]);
   useEffect(() => {
     if (!width || !sh) return;

@@ -21,12 +21,29 @@ type Props = {
   open: (i: RpcInput<typeof openRpc>) => Promise<AudioInfo | Listing>;
   samples: (i: RpcInput<typeof samplesRpc>) => Promise<Uint8Array>;
 };
-type Track = AudioInfo & { id: number; channel: number };
+type Track = AudioInfo & { id: number; group: number; channel: number };
 const name = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 const parent = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 const join = (p: string, f: string) => p.replace(/\/$/, "") + "/" + f;
 const colors = ["#55e2c3", "#72b9ff", "#f6b964", "#cf9dfb", "#f689a2", "#96d86b"];
-const label = (i: number) => "ABCDEF"[i];
+const defaultChannels = 4;
+const label = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : String(i + 1));
+const trackColor = (i: number) => colors[i % colors.length];
+
+// Bound concurrent FFmpeg requests when a large microphone array is expanded.
+const waiting: Array<() => void> = [];
+let running = 0;
+async function decode(load: () => Promise<void>) {
+  if (running >= 4) await new Promise<void>((resolve) => waiting.push(resolve));
+  else running++;
+  try {
+    await load();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else running--;
+  }
+}
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 function Levels({ x, rate, range: [start, end] }: { x: Float32Array; rate: number; range: Span }) {
   const values = useMemo(() => stats(x, start * rate, end * rate), [x, rate, start, end]);
@@ -65,6 +82,7 @@ function useAudio(t: Track, page: number, span: number, samples: Props["samples"
   useEffect(() => {
     let cancelled = false;
     async function load() {
+      if (cancelled) return;
       // Container durations can be estimates. Let the decoder determine the last sample.
       const size = page >= t.duration ? 0 : Math.max(0, Math.round(span * t.rate));
       const result = new Float32Array(size);
@@ -89,7 +107,7 @@ function useAudio(t: Track, page: number, span: number, samples: Props["samples"
       for (let i = 0; i < got; i++) if (!Number.isFinite(result[i])) result[i] = 0;
       if (!cancelled) set({ key, data: result.subarray(0, got) });
     }
-    load().catch((e) => {
+    decode(load).catch((e) => {
       if (!cancelled) set({ key, error: msg(e) });
     });
     return () => {
@@ -99,6 +117,9 @@ function useAudio(t: Track, page: number, span: number, samples: Props["samples"
   return state?.key === key ? state : undefined;
 }
 type StripProps = {
+  compact: boolean;
+  toggleChannels?: () => void;
+  all: boolean;
   auto: boolean;
   track: Track;
   index: number;
@@ -122,7 +143,7 @@ type StripProps = {
 };
 function Strip(p: StripProps) {
   const t = p.track,
-    color = colors[p.index];
+    color = trackColor(p.index);
   const state = useAudio(t, p.page, p.span, p.samples),
     x = state?.data;
   const gain = useMemo(() => (p.auto && x ? peakGain(x) : 0), [p.auto, x]);
@@ -161,6 +182,11 @@ function Strip(p: StripProps) {
               ))}
               <option value={-1}>平均混音</option>
             </select>
+            {p.toggleChannels && (
+              <button className="accent" onClick={p.toggleChannels}>
+                {p.all ? "仅前 4 通道" : "显示全部通道 (" + t.channels + ")"}
+              </button>
+            )}
             <button title="把下一个通道作为新轨道" onClick={p.duplicate}>
               ＋通道
             </button>
@@ -173,6 +199,7 @@ function Strip(p: StripProps) {
       {x?.length ? (
         <>
           <Plot
+            compact={p.compact}
             gain={gain}
             data={x}
             rate={t.rate}
@@ -222,6 +249,8 @@ export function Studio({ root, initial, open, samples }: Props) {
     [loading, busy] = useState(false);
   const [auto, scale] = useState(true),
     [match, normalize] = useState(false);
+  const [dense, setDense] = useState<boolean>();
+  const compact = dense ?? tracks.length >= 3;
   const [mode, setMode] = useState("双视图"),
     [floor, setFloor] = useState(90),
     [ms, setMs] = useState(32),
@@ -301,25 +330,59 @@ export function Studio({ root, initial, open, samples }: Props) {
     if (x) samplesById.current.set(k, x);
     else samplesById.current.delete(k);
   }
-  function add(info: AudioInfo, ch = 0) {
+  function add(info: AudioInfo) {
     ++request.current;
     busy(false);
-    if (tracks.length >= 6) {
-      fail("当前最多同时显示 6 轨。");
-      return;
-    }
     stop();
-    setTracks([...tracks, { ...info, channel: ch, id: ++id.current }]);
+    const group = ++id.current;
+    const incoming = Array.from({ length: Math.min(info.channels, defaultChannels) }, (_, channel) => ({
+      ...info,
+      channel,
+      id: ++id.current,
+      group,
+    }));
+    setTracks([...tracks, ...incoming]);
     if (!tracks.length || page >= info.duration) go(0);
     else if (info.rate * windowSec > 1536000) go(page);
     show(false);
     fail("");
   }
+  // Keep each opening of a file independent, even for the same path with different raw settings.
+  const groups = useMemo(() => {
+    const map = new Map<number, Track[]>();
+    for (const t of tracks) {
+      const group = map.get(t.group);
+      if (group) group.push(t);
+      else map.set(t.group, [t]);
+    }
+    return map;
+  }, [tracks]);
+  function replaceGroup(t: Track, group: Track[]) {
+    const before = tracks.findIndex((v) => v.group === t.group);
+    const after = before + groups.get(t.group)!.length;
+    const next = [...tracks.slice(0, before), ...group, ...tracks.slice(after)];
+    const selected = next.indexOf(current);
+    if (selected < 0) stop();
+    setActive(selected < 0 ? before : selected);
+    setTracks(next);
+  }
+  function showChannels(t: Track, all: boolean) {
+    const existing = new Map(groups.get(t.group)!.map((v) => [v.channel, v]));
+    const size = all ? t.channels : defaultChannels;
+    replaceGroup(
+      t,
+      Array.from(
+        { length: size },
+        (_, channel) => existing.get(channel) ?? { ...t, channel, id: ++id.current },
+      ),
+    );
+  }
   function duplicate(t: Track) {
-    const used = new Set(tracks.filter((other) => other.path === t.path).map((other) => other.channel));
-    let ch = (t.channel + 1) % t.channels;
-    for (let i = 0; i < t.channels && used.has(ch); i++) ch = (ch + 1) % t.channels;
-    add(t, ch);
+    const group = groups.get(t.group)!;
+    const used = new Set(group.map((other) => other.channel));
+    let channel = (t.channel + 1) % t.channels;
+    for (let i = 0; i < t.channels && used.has(channel); i++) channel = (channel + 1) % t.channels;
+    replaceGroup(t, [...group, { ...t, channel, id: ++id.current }]);
   }
   function remove(i: number) {
     ++request.current;
@@ -423,7 +486,7 @@ export function Studio({ root, initial, open, samples }: Props) {
   }
   return (
     <div
-      className="scope-app"
+      className={"scope-app" + (compact ? " ss-compact" : "")}
       tabIndex={0}
       onKeyDown={keyboard}
       onPointerDown={(e) => {
@@ -490,16 +553,26 @@ export function Studio({ root, initial, open, samples }: Props) {
                 {clock(page + cursor)} <small>/ {clock(duration, 1)}</small>
               </span>
               <span className="ss-fill" />
-              {tracks.map((t, i) => (
-                <button
-                  key={t.id}
-                  title={t.path}
-                  style={i === active ? { background: colors[i], color: "#071c24" } : undefined}
-                  onClick={() => activate(i)}
-                >
-                  {label(i)}
-                </button>
-              ))}
+              {tracks.length > 6 ? (
+                <select aria-label="监听轨道" value={active} onChange={(e) => activate(+e.target.value)}>
+                  {tracks.map((t, i) => (
+                    <option key={t.id} value={i}>
+                      {label(i)} · {t.channel === -1 ? "混音" : "CH " + (t.channel + 1)} · {name(t.path)}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                tracks.map((t, i) => (
+                  <button
+                    key={t.id}
+                    title={t.path}
+                    style={i === active ? { background: trackColor(i), color: "#071c24" } : undefined}
+                    onClick={() => activate(i)}
+                  >
+                    {label(i)}
+                  </button>
+                ))
+              )}
               <select
                 aria-label="速度"
                 value={speed}
@@ -750,6 +823,7 @@ export function Studio({ root, initial, open, samples }: Props) {
               </>
             )}
             <span className="ss-fill" />
+            <button onClick={() => setDense(!compact)}>{compact ? "标准高度" : "紧凑排列"}</button>
             <button title="缩小" onClick={() => zoomBy(2)}>
               −
             </button>
@@ -788,37 +862,47 @@ export function Studio({ root, initial, open, samples }: Props) {
             <span className="ss-fill" />
             {selection ? "选区" : "视区"}电平
           </div>
-          {tracks.map((t, i) => (
-            <Strip
-              auto={auto}
-              key={t.id}
-              track={t}
-              index={i}
-              active={i === active}
-              samples={samples}
-              page={page}
-              span={span}
-              cursor={cursor}
-              view={view}
-              selection={selection}
-              mode={mode}
-              floor={floor}
-              maxHz={hz}
-              windowMs={ms}
-              register={register}
-              activate={() => activate(i)}
-              remove={() => remove(i)}
-              change={(channel) => {
-                stop();
-                setTracks(tracks.map((v) => (v === t ? { ...v, channel } : v)));
-              }}
-              duplicate={() => duplicate(t)}
-              pick={(time, range) => {
-                setActive(i);
-                pick(time, range);
-              }}
-            />
-          ))}
+          {tracks.map((t, i) => {
+            const group = groups.get(t.group)!;
+            const first = group[0] === t;
+            const all = first && group.length === t.channels && group.every((v, j) => v.channel === j);
+            return (
+              <Strip
+                compact={compact}
+                all={all}
+                toggleChannels={
+                  first && t.channels > defaultChannels ? () => showChannels(t, !all) : undefined
+                }
+                auto={auto}
+                key={t.id}
+                track={t}
+                index={i}
+                active={i === active}
+                samples={samples}
+                page={page}
+                span={span}
+                cursor={cursor}
+                view={view}
+                selection={selection}
+                mode={mode}
+                floor={floor}
+                maxHz={hz}
+                windowMs={ms}
+                register={register}
+                activate={() => activate(i)}
+                remove={() => remove(i)}
+                change={(channel) => {
+                  stop();
+                  setTracks(tracks.map((v) => (v === t ? { ...v, channel } : v)));
+                }}
+                duplicate={() => duplicate(t)}
+                pick={(time, range) => {
+                  setActive(i);
+                  pick(time, range);
+                }}
+              />
+            );
+          })}
         </>
       )}
     </div>

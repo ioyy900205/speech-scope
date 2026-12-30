@@ -83,8 +83,18 @@ try {
   const click = (t) => page.getByText(t, { exact: true }).first().click();
   await page.locator(".levels").first().waitFor();
   console.log("levels", await page.locator(".levels").first().innerText());
-  await click("＋通道");
-  await page.locator(".levels").nth(1).waitFor();
+  const count = Math.min(
+    4,
+    (await c.invokePluginRpc("speech-scope", "audio.open", { path: file })).channels,
+  );
+  const channels = () =>
+    page.locator(".ss-head select").evaluateAll((nodes) => nodes.map((node) => Number(node.value)));
+  const sequence = (n) => Array.from({ length: n }, (_, i) => i);
+  await page
+    .locator(".levels")
+    .nth(count - 1)
+    .waitFor();
+  assert.deepEqual(await channels(), sequence(count));
   const plot = await page.locator(".ss-plot").first().boundingBox();
   await page.mouse.move(plot.x + plot.width * 0.22, plot.y + 55);
   await page.mouse.down();
@@ -103,9 +113,12 @@ try {
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
   await page.keyboard.press("Space");
   await click("放大选区");
-  assert.equal(await page.locator(".ss-selection").count(), 2);
+  assert.equal(await page.locator(".ss-selection").count(), count);
   await click("下一段 ›");
-  await page.locator(".levels").nth(1).waitFor();
+  await page
+    .locator(".levels")
+    .nth(count - 1)
+    .waitFor();
   assert.match(await page.locator(".timer").innerText(), /00:30/);
   await page.setViewportSize({ width: 460, height: 860 });
   await page.waitForTimeout(240);
@@ -115,19 +128,71 @@ try {
   await page.locator(".ss-list").waitFor();
   await page.getByLabel("服务器路径").fill(other);
   await click("打开");
-  await page.locator(".levels").nth(2).waitFor();
+  await page.locator(".levels").nth(count).waitFor();
   await page.getByLabel("分段起点（秒）").fill("28.5");
   await click("跳转");
-  await page.locator(".levels").nth(2).waitFor();
+  await page.locator(".levels").nth(count).waitFor();
   await page.getByLabel("频率上限").selectOption("8000");
   await click("自适应");
   await click("▶ 播放");
   await page.waitForTimeout(300);
-  await page.keyboard.press("c");
+  await page.keyboard.press("abcdef"[count]);
   await page.waitForTimeout(350);
   assert.match(await page.locator(".current .ss-meta").innerText(), /44,100 Hz/);
   assert.match(await page.locator(".timer").innerText(), /00:29/);
   await page.keyboard.press("Space");
+  const addFile = async (path) => {
+    await click("＋ 添加音轨");
+    await page.locator(".ss-list").waitFor();
+    await page.getByLabel("服务器路径").fill(path);
+    await click("打开");
+  };
+  assert.equal(await page.locator(".ss-strip").count(), count + 1);
+  // Add an 8-channel array alongside the first recording and mono reference.
+  const array = resolve(dir, "array.wav");
+  execFileSync("ffmpeg", [
+    "-v",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "aevalsrc=" +
+      sequence(8)
+        .map((i) => "0.1*sin(" + (i + 1) * 200 + "*2*PI*t)")
+        .join("|") +
+      ":s=16000:d=1",
+    array,
+  ]);
+  await addFile(array);
+  await page
+    .locator(".levels")
+    .nth(count + 4)
+    .waitFor();
+  assert.deepEqual(await channels(), [...sequence(count), ...sequence(4)]);
+  await page
+    .locator(".ss-strip")
+    .nth(count + 1)
+    .getByText("显示全部通道", { exact: false })
+    .click();
+  await page
+    .locator(".levels")
+    .nth(count + 8)
+    .waitFor();
+  assert.deepEqual(await channels(), [...sequence(count), ...sequence(8)]);
+  assert(await page.locator(".scope-app").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.getByLabel("监听轨道").selectOption(String(count + 8));
+  assert.equal(await page.locator(".current .ss-head select").inputValue(), "7");
+  await click("仅前 4 通道");
+  assert.deepEqual(await channels(), [...sequence(count), ...sequence(4)]);
+  assert.equal(await page.locator(".current .ss-head select").inputValue(), "0");
+  await click("标准高度");
+  assert.equal(
+    await page
+      .locator(".ss-plot canvas")
+      .first()
+      .evaluate((el) => el.clientHeight),
+    84,
+  );
   assert.deepEqual(errors, []);
   console.log("Paseo + Chromium passed");
 } finally {

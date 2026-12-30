@@ -59,5 +59,14 @@ export const css = `
 .scope-app .ss-list button{background:transparent;border:0;display:flex;gap:9px;align-items:center;text-align:left;height:32px}
 .scope-app .ss-list span:first-child{color:var(--mint)}
 .scope-app .ss-list span.ss-fill{text-overflow:ellipsis;overflow:hidden}
+.scope-app select[aria-label="监听轨道"]{max-width:min(200px,50%)}
+.scope-app.ss-compact .ss-strip{margin-bottom:6px}
+.scope-app.ss-compact .ss-head{padding:3px 8px}
+.scope-app.ss-compact .ss-head :is(button,select){height:24px;padding-block:2px}
+.scope-app.ss-compact .axis div{padding-block:1px}
+.scope-app.ss-compact .ss-ruler span{top:3px}
+.scope-app.ss-compact .levels{padding-block:2px}
+.scope-app.ss-compact .ss-tools{padding-block:6px}
+.scope-app.ss-compact .ss-help{margin:0;min-height:22px}
 @container (max-width:720px){.scope-app .ss-meta{order:5;flex-basis:100%}.scope-app .levels{gap:10px;padding-left:10px}.scope-app .ss-row{gap:5px}.scope-app .timer{font-size:14px}.scope-app .timer small,.scope-app .ss-sub{display:none}.scope-app :is(button,select){padding-inline:6px}.scope-app .ss-top{padding-top:8px}.scope-app .ss-scale{width:36px}.scope-app .ss-bottom{padding-bottom:4px;padding-left:8px}.scope-app .levels{padding:4px 0 0}.scope-app .ss-controls input[type=range]{width:50px}}
 `;
