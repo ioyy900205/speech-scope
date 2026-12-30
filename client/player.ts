@@ -1,99 +1,127 @@
 import { clamp } from "./dsp";
 import type { Span } from "./plot";
 
-// The audio clock drives both the playhead and A/B switches, independent of UI frame rate.
+export type Input = { id: number; data: Float32Array; rate: number; gain: number };
+type Voice = { source: AudioBufferSourceNode; gain: GainNode };
+
+function audioBuffer(ctx: AudioContext, { data, rate }: Input, end: number) {
+  // Pad shorter files to the same loop boundary. Analysis always uses native PCM.
+  try {
+    const b = ctx.createBuffer(1, Math.max(data.length, Math.ceil(end * rate)), rate);
+    b.getChannelData(0).set(data);
+    return b;
+  } catch {
+    const r = clamp(rate, 8000, 96000);
+    const b = ctx.createBuffer(1, Math.ceil(Math.max(data.length / rate, end) * r), r);
+    const y = b.getChannelData(0);
+    for (let i = 0; i < (data.length * r) / rate; i++) {
+      const t = (i * rate) / r,
+        j = Math.floor(t);
+      y[i] = data[j] + (t - j) * ((data[j + 1] ?? data[j]) - data[j]);
+    }
+    return b;
+  }
+}
+
+// A silent clock keeps transport and loops running even with every channel muted.
 export class Player {
   private context?: AudioContext;
-  private gain?: GainNode;
-  private node?: AudioBufferSourceNode;
+  private clock?: AudioBufferSourceNode;
+  private voices = new Map<number, Voice>();
   private begin = 0;
   private offset = 0;
   private a = 0;
   private b = 0;
   private speed = 1;
   get playing() {
-    return !!this.node;
+    return !!this.clock;
+  }
+  private position(now: number) {
+    const t = this.offset + Math.max(0, now - this.begin) * this.speed;
+    return this.clock?.loop ? this.a + ((t - this.a) % (this.b - this.a)) : Math.min(t, this.b);
   }
   get time() {
-    const t = this.offset + Math.max(0, this.context!.currentTime - this.begin) * this.speed;
-    return this.node?.loop ? this.a + ((t - this.a) % (this.b - this.a)) : Math.min(t, this.b);
+    return this.position(this.context!.currentTime);
   }
   stop() {
-    if (this.node) {
-      this.node.onended = null;
-      this.node.stop();
-      this.node.disconnect();
-      this.node = undefined;
+    if (this.clock) {
+      this.clock.onended = null;
+      this.clock.stop();
+      this.clock.disconnect();
+      this.clock = undefined;
     }
+    for (const { source, gain } of this.voices.values()) {
+      source.stop();
+      source.disconnect();
+      gain.disconnect();
+    }
+    this.voices.clear();
   }
   close() {
     this.stop();
     void this.context?.close();
     this.context = undefined;
-    this.gain = undefined;
   }
-  volume(value: number) {
-    if (this.gain) this.gain.gain.setTargetAtTime(value, this.context!.currentTime, 0.008);
+  private start(source: AudioBufferSourceNode, now: number) {
+    source.playbackRate.value = this.speed;
+    source.loop = this.clock!.loop;
+    source.loopStart = this.a;
+    source.loopEnd = this.b;
+    const offset = this.position(now);
+    if (source.loop) source.start(now, offset);
+    else source.start(now, offset, Math.max(0, this.b - offset));
+  }
+  mix(inputs: Input[]) {
+    if (!this.clock) return;
+    const ctx = this.context!;
+    const levels = new Map<number, number>();
+    const added: Voice[] = [];
+    for (const input of inputs) {
+      levels.set(input.id, input.gain / inputs.length);
+      if (!this.voices.has(input.id)) {
+        const source = ctx.createBufferSource(),
+          gain = ctx.createGain();
+        source.buffer = audioBuffer(ctx, input, this.b);
+        gain.gain.value = 0;
+        source.connect(gain).connect(ctx.destination);
+        const voice = { source, gain };
+        added.push(voice);
+        this.voices.set(input.id, voice);
+      }
+    }
+    const now = Math.max(ctx.currentTime, this.begin);
+    for (const [id, { gain }] of this.voices) {
+      gain.gain.setTargetAtTime(levels.get(id) ?? 0, now, 0.003);
+    }
+    for (const { source } of added) this.start(source, now);
   }
   play(
-    x: Float32Array,
-    rate: number,
+    inputs: Input[],
     where: number,
     [start, end]: Span,
     loop: boolean,
     speed: number,
-    level: number,
     done: (t: number) => void,
   ) {
     this.stop();
     const ctx = (this.context ??= new AudioContext());
     void ctx.resume();
-    if (!this.gain) {
-      this.gain = ctx.createGain();
-      this.gain.connect(ctx.destination);
-    }
-    // Reset any volume ramps from the previous track before switching gain.
-    this.gain.gain.cancelScheduledValues(0);
-    this.gain.gain.setValueAtTime(level, ctx.currentTime);
-    const b = Math.min(end, x.length / rate);
-    if (b <= start) throw new Error("该轨在选区内没有音频。");
-    const offset = where >= b - 0.00001 || where < start ? start : where;
-    // Web Audio implementations may reject unusual sample rates. Analysis always uses original PCM.
-    let buffer: AudioBuffer;
-    try {
-      buffer = ctx.createBuffer(1, x.length, rate);
-      buffer.getChannelData(0).set(x);
-    } catch {
-      const r = clamp(rate, 8000, 96000);
-      buffer = ctx.createBuffer(1, Math.ceil((x.length * r) / rate), r);
-      const y = buffer.getChannelData(0);
-      for (let i = 0; i < y.length; i++) {
-        const t = (i * rate) / r,
-          j = Math.floor(t);
-        y[i] = x[j] + (t - j) * ((x[j + 1] ?? x[j]) - x[j]);
-      }
-    }
-    const node = ctx.createBufferSource();
-    node.buffer = buffer;
-    node.playbackRate.value = speed;
-    node.connect(this.gain);
-    node.loop = loop;
-    node.loopStart = start;
-    node.loopEnd = b;
     this.a = start;
-    this.b = b;
-    this.offset = offset;
+    this.b = end;
+    this.offset = where >= end - 0.00001 || where < start ? start : where;
     this.speed = speed;
-    this.begin = ctx.currentTime;
-    node.onended = () => {
-      if (this.node === node) {
-        this.node = undefined;
-        node.disconnect();
-        done(b);
+    const clock = (this.clock = ctx.createBufferSource());
+    clock.buffer = ctx.createBuffer(1, Math.ceil(end * 8000), 8000);
+    clock.connect(ctx.destination);
+    clock.loop = loop;
+    clock.onended = () => {
+      if (this.clock === clock) {
+        this.stop();
+        done(end);
       }
     };
-    if (loop) node.start(0, offset);
-    else node.start(0, offset, b - offset);
-    this.node = node;
+    this.begin = ctx.currentTime + 0.015;
+    this.start(clock, this.begin);
+    this.mix(inputs);
   }
 }

@@ -78,6 +78,19 @@ try {
   await page.setContent(
     '<style>body{margin:0}#app{display:flex;height:100vh}</style><div id="app"></div>',
   );
+  // Observe the mixed samples at the speakers rather than just checking the UI.
+  await page.evaluate(() => {
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (destination, ...args) {
+      if (destination !== this.context.destination) return connect.call(this, destination, ...args);
+      if (!window.meter) {
+        window.meter = this.context.createAnalyser();
+        window.meter.fftSize = 4096;
+        connect.call(window.meter, destination);
+      }
+      return connect.call(this, window.meter, ...args);
+    };
+  });
   await page.addScriptTag({ content: result.outputFiles[0].text });
   page.setDefaultTimeout(15000);
   const click = (t) => page.getByText(t, { exact: true }).first().click();
@@ -104,13 +117,50 @@ try {
   await click("↻ 循环");
   await click("▶ 播放");
   await page.waitForTimeout(380);
-  const before = await page.locator(".timer").innerText();
-  await page.keyboard.press("b");
-  await page.waitForTimeout(350);
-  assert.notEqual(await page.locator(".timer").innerText(), before);
-  assert.equal(await page.locator(".current .ss-label").innerText(), "B 监听");
+  const switches = page.getByRole("switch");
+  const enabled = () => page.locator('[role="switch"][aria-checked="true"]').count();
+  const sound = async () => {
+    await page.waitForTimeout(240);
+    return page.evaluate(() => {
+      const meter = window.meter;
+      const samples = new Float32Array(meter.fftSize);
+      meter.getFloatTimeDomainData(samples);
+      return [440, 880].map((hz) => {
+        const rad = (hz * 2 * Math.PI) / meter.context.sampleRate;
+        let real = 0,
+          imag = 0;
+        samples.forEach((v, i) => {
+          real += v * Math.cos(rad * i);
+          imag += v * Math.sin(rad * i);
+        });
+        return (Math.hypot(real, imag) * 2) / samples.length;
+      });
+    });
+  };
+  assert.equal(await enabled(), count);
   await page.mouse.move(0, 0);
   if (process.env.SCREENSHOT) await page.screenshot({ path: process.env.SCREENSHOT });
+  const before = await page.locator(".timer").innerText();
+  const both = await sound();
+  await page.keyboard.press("b");
+  assert.equal(await enabled(), count - 1);
+  const aOnly = await sound();
+  assert.notEqual(await page.locator(".timer").innerText(), before);
+  await switches.nth(1).click({ modifiers: ["Shift"] });
+  assert.equal(await enabled(), 1);
+  const bOnly = await sound();
+  await switches.nth(1).click();
+  assert.equal(await enabled(), 0);
+  const silent = await sound();
+  assert(Math.max(...silent) < 1e-5);
+  if (!process.argv[2]) {
+    console.log({ both, aOnly, bOnly, silent });
+    assert(both.every((v) => v > 0.18 && v < 0.22));
+    assert(aOnly[0] > 0.38 && aOnly[1] < 0.01);
+    assert(bOnly[1] > 0.38 && bOnly[0] < 0.01);
+  }
+  await click("全开");
+  assert.equal(await enabled(), count);
   await page.keyboard.press("Space");
   await click("放大选区");
   assert.equal(await page.locator(".ss-selection").count(), count);
@@ -136,7 +186,8 @@ try {
   await click("自适应");
   await click("▶ 播放");
   await page.waitForTimeout(300);
-  await page.keyboard.press("abcdef"[count]);
+  assert.equal(await enabled(), count + 1);
+  await page.keyboard.press("Shift+" + "abcdef"[count]);
   await page.waitForTimeout(350);
   assert.match(await page.locator(".current .ss-meta").innerText(), /44,100 Hz/);
   assert.match(await page.locator(".timer").innerText(), /00:29/);
@@ -180,11 +231,13 @@ try {
     .waitFor();
   assert.deepEqual(await channels(), [...sequence(count), ...sequence(8)]);
   assert(await page.locator(".scope-app").evaluate((el) => el.scrollWidth <= el.clientWidth));
-  await page.getByLabel("监听轨道").selectOption(String(count + 8));
-  assert.equal(await page.locator(".current .ss-head select").inputValue(), "7");
+  assert.equal(await enabled(), 9);
+  await switches.nth(count + 8).click();
+  assert.equal(await enabled(), 8);
+  assert.equal(await switches.nth(0).getAttribute("aria-checked"), "false");
   await click("仅前 4 通道");
   assert.deepEqual(await channels(), [...sequence(count), ...sequence(4)]);
-  assert.equal(await page.locator(".current .ss-head select").inputValue(), "0");
+  assert.equal(await enabled(), 5);
   await click("标准高度");
   assert.equal(
     await page

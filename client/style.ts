@@ -28,10 +28,10 @@ export const css = `
 .scope-app .ss-strip,.scope-app .ss-browser{background:#131b26;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:0 0 13px}
 .scope-app .ss-strip.current{border-color:color-mix(in srgb,var(--track) 65%,transparent)}
 .scope-app .ss-head{padding:9px 10px;gap:6px}
-.scope-app .ss-head strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:95px;cursor:pointer;font-weight:600}
+.scope-app .ss-head strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:95px;font-weight:600}
 .scope-app .ss-meta{color:var(--muted);font-size:11px}
-.scope-app .ss-label{font-weight:bold;color:var(--track);border-color:var(--track);background:transparent}
-.scope-app .current .ss-label{color:#081b22;background:var(--track)}
+.scope-app .ss-label{display:inline-flex;gap:5px;align-items:center;font-weight:bold;color:var(--muted);background:transparent}
+.scope-app .current .ss-label{border-color:var(--track);color:#081b22;background:var(--track)}
 .scope-app .ss-bottom{font-size:11px;color:var(--muted);padding-right:12px}
 .scope-app .levels{font-size:11px;color:var(--muted);gap:18px;padding:7px 12px 8px 43px}
 .scope-app .levels b{color:#e1e9f0;font-weight:500}
@@ -59,7 +59,7 @@ export const css = `
 .scope-app .ss-list button{background:transparent;border:0;display:flex;gap:9px;align-items:center;text-align:left;height:32px}
 .scope-app .ss-list span:first-child{color:var(--mint)}
 .scope-app .ss-list span.ss-fill{text-overflow:ellipsis;overflow:hidden}
-.scope-app select[aria-label="监听轨道"]{max-width:min(200px,50%)}
+.scope-app .ss-subtitle{font-size:12px;color:var(--muted)}
 .scope-app.ss-compact .ss-strip{margin-bottom:6px}
 .scope-app.ss-compact .ss-head{padding:3px 8px}
 .scope-app.ss-compact .ss-head :is(button,select){height:24px;padding-block:2px}

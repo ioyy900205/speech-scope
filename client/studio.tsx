@@ -21,7 +21,7 @@ type Props = {
   open: (i: RpcInput<typeof openRpc>) => Promise<AudioInfo | Listing>;
   samples: (i: RpcInput<typeof samplesRpc>) => Promise<Uint8Array>;
 };
-type Track = AudioInfo & { id: number; group: number; channel: number };
+type Track = AudioInfo & { audible: boolean; id: number; group: number; channel: number };
 const name = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 const parent = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 const join = (p: string, f: string) => p.replace(/\/$/, "") + "/" + f;
@@ -123,7 +123,7 @@ type StripProps = {
   auto: boolean;
   track: Track;
   index: number;
-  active: boolean;
+
   page: number;
   span: number;
   cursor: number;
@@ -135,7 +135,7 @@ type StripProps = {
   maxHz: number;
   samples: Props["samples"];
   register: (k: number, x?: Float32Array) => void;
-  activate: () => void;
+  toggleSound: (solo: boolean) => void;
   remove: () => void;
   change: (ch: number) => void;
   duplicate: () => void;
@@ -153,16 +153,36 @@ function Strip(p: StripProps) {
   }, [x, t.id]);
   return (
     <section
-      className={"ss-strip" + (p.active ? " current" : "")}
+      className={"ss-strip" + (t.audible ? " current" : "")}
       style={{ "--track": color } as React.CSSProperties}
     >
       <div className="ss-row ss-head">
-        <button className="ss-label" onClick={p.activate} title="切换监听轨道">
-          {label(p.index)} {p.active ? "监听" : "试听"}
+        <button
+          className="ss-label"
+          role="switch"
+          aria-checked={t.audible}
+          aria-label={label(p.index) + " 通道声音"}
+          onClick={(e) => p.toggleSound(e.shiftKey)}
+          title="点击开关声音，Shift + 点击只听这一路"
+        >
+          {label(p.index)}
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M3 9h4l5-4v14l-5-4H3z" />
+            <path d={t.audible ? "M16 9q3 3 0 6M19 6q6 6 0 12" : "M16 9l6 6m0-6-6 6"} />
+          </svg>
+          {t.audible ? "开" : "关"}
         </button>
-        <strong title={t.path} onClick={p.activate}>
-          {name(t.path)}
-        </strong>
+        <strong title={t.path}>{name(t.path)}</strong>
         <span className="ss-meta">
           {t.rate.toLocaleString("en-US")} Hz　{t.channels} ch　{t.codec.replace("pcm_", "")}
           {" · "}
@@ -236,8 +256,8 @@ function Strip(p: StripProps) {
 }
 
 export function Studio({ root, initial, open, samples }: Props) {
-  const [tracks, setTracks] = useState<Track[]>([]),
-    [active, setActive] = useState(0);
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [loaded, bumpLoaded] = useState(0);
   const [browser, show] = useState(!initial),
     [folder, setFolder] = useState<Listing>(),
     [input, setInput] = useState(initial ?? root);
@@ -272,7 +292,8 @@ export function Studio({ root, initial, open, samples }: Props) {
   const windowSec = Math.min(30, Math.floor(1536000 / Math.max(1, ...tracks.map((t) => t.rate))) || 1);
   const span = Math.max(0, Math.min(windowSec, duration - page));
   const view: Span = zoom ?? [0, span];
-  const current = tracks[active];
+  const current = tracks[0];
+  const enabled = tracks.filter((t) => t.audible).length;
   function stop() {
     if (player.playing) seek(player.time);
     player.stop();
@@ -288,39 +309,43 @@ export function Studio({ root, initial, open, samples }: Props) {
     setPage(start);
     setZoom(null);
   }
-  function level(data: Float32Array | undefined, v = volume, norm = match) {
-    return norm && data ? v * 10 ** (peakGain(data, -6) / 20) : v;
+  function inputs() {
+    return tracks.flatMap((t) => {
+      const data = samplesById.current.get(t.id);
+      if (!t.audible || !data?.length) return [];
+      return [
+        { id: t.id, data, rate: t.rate, gain: volume * (match ? 10 ** (peakGain(data, -6) / 20) : 1) },
+      ];
+    });
   }
-  function play(i = active, time = cursor, cycling = loop, rate = speed) {
-    const t = tracks[i],
-      data = samplesById.current.get(t.id);
-    if (!data?.length) {
-      fail("该轨正在读取或已结束，请选择有音频的时间段。");
-      return;
+  useEffect(() => {
+    if (!player.playing) return;
+    try {
+      player.mix(inputs());
+    } catch (e) {
+      stop();
+      fail(msg(e));
     }
+  }, [tracks, loaded, volume, match]);
+  function play(time = cursor, cycling = loop, rate = speed) {
     try {
       fail("");
-      player.play(data, t.rate, time, selection ?? [0, span], cycling, rate, level(data), (end) => {
+      player.play(inputs(), time, selection ?? [0, span], cycling, rate, (end) => {
         setPlaying(false);
         seek(end);
       });
       setPlaying(true);
     } catch (e) {
+      stop();
       fail(msg(e));
-      setPlaying(false);
     }
   }
-  function activate(i: number) {
-    if (i === active) return;
-    const resume = player.playing;
-    const time = resume ? player.time : cursor;
-    if (resume && time >= (samplesById.current.get(tracks[i].id)?.length ?? 0) / tracks[i].rate) {
-      fail("目标轨道在播放位置没有可用的音频。");
-      return;
-    }
-    stop();
-    setActive(i);
-    if (resume) play(i, time);
+  function toggleSound(i: number, solo = false) {
+    setTracks((prev) =>
+      prev.map((t, j) =>
+        solo ? { ...t, audible: i === j } : i === j ? { ...t, audible: !t.audible } : t,
+      ),
+    );
   }
   function toggle() {
     if (player.playing) stop();
@@ -329,6 +354,7 @@ export function Studio({ root, initial, open, samples }: Props) {
   function register(k: number, x?: Float32Array) {
     if (x) samplesById.current.set(k, x);
     else samplesById.current.delete(k);
+    bumpLoaded((n) => n + 1);
   }
   function add(info: AudioInfo) {
     ++request.current;
@@ -337,6 +363,7 @@ export function Studio({ root, initial, open, samples }: Props) {
     const group = ++id.current;
     const incoming = Array.from({ length: Math.min(info.channels, defaultChannels) }, (_, channel) => ({
       ...info,
+      audible: true,
       channel,
       id: ++id.current,
       group,
@@ -361,9 +388,7 @@ export function Studio({ root, initial, open, samples }: Props) {
     const before = tracks.findIndex((v) => v.group === t.group);
     const after = before + groups.get(t.group)!.length;
     const next = [...tracks.slice(0, before), ...group, ...tracks.slice(after)];
-    const selected = next.indexOf(current);
-    if (selected < 0) stop();
-    setActive(selected < 0 ? before : selected);
+
     setTracks(next);
   }
   function showChannels(t: Track, all: boolean) {
@@ -373,7 +398,7 @@ export function Studio({ root, initial, open, samples }: Props) {
       t,
       Array.from(
         { length: size },
-        (_, channel) => existing.get(channel) ?? { ...t, channel, id: ++id.current },
+        (_, channel) => existing.get(channel) ?? { ...t, audible: true, channel, id: ++id.current },
       ),
     );
   }
@@ -382,7 +407,7 @@ export function Studio({ root, initial, open, samples }: Props) {
     const used = new Set(group.map((other) => other.channel));
     let channel = (t.channel + 1) % t.channels;
     for (let i = 0; i < t.channels && used.has(channel); i++) channel = (channel + 1) % t.channels;
-    replaceGroup(t, [...group, { ...t, channel, id: ++id.current }]);
+    replaceGroup(t, [...group, { ...t, audible: true, channel, id: ++id.current }]);
   }
   function remove(i: number) {
     ++request.current;
@@ -390,7 +415,7 @@ export function Studio({ root, initial, open, samples }: Props) {
     stop();
     const left = tracks.filter((_, j) => i !== j);
     setTracks(left);
-    setActive(Math.max(0, Math.min(left.length - 1, active - (i < active ? 1 : 0))));
+
     go(page >= Math.max(0, ...left.map((t) => t.duration)) ? 0 : page);
     if (!left.length) browse(folder?.path ?? parent(tracks[i].path));
   }
@@ -460,7 +485,7 @@ export function Studio({ root, initial, open, samples }: Props) {
   }
   function toggleLoop() {
     repeat(!loop);
-    if (player.playing) play(active, player.time, !loop);
+    if (player.playing) play(player.time, !loop);
   }
   function keyboard(e: React.KeyboardEvent) {
     if (
@@ -479,7 +504,8 @@ export function Studio({ root, initial, open, samples }: Props) {
       setZoom(null);
     } else if (key === "+" || key === "=") zoomBy(0.5);
     else if (key === "-") zoomBy(2);
-    else if ("abcdef".slice(0, tracks.length).includes(key)) activate("abcdef".indexOf(key));
+    else if ("abcdef".slice(0, tracks.length).includes(key))
+      toggleSound("abcdef".indexOf(key), e.shiftKey);
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -553,32 +579,20 @@ export function Studio({ root, initial, open, samples }: Props) {
                 {clock(page + cursor)} <small>/ {clock(duration, 1)}</small>
               </span>
               <span className="ss-fill" />
-              {tracks.length > 6 ? (
-                <select aria-label="监听轨道" value={active} onChange={(e) => activate(+e.target.value)}>
-                  {tracks.map((t, i) => (
-                    <option key={t.id} value={i}>
-                      {label(i)} · {t.channel === -1 ? "混音" : "CH " + (t.channel + 1)} · {name(t.path)}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                tracks.map((t, i) => (
-                  <button
-                    key={t.id}
-                    title={t.path}
-                    style={i === active ? { background: trackColor(i), color: "#071c24" } : undefined}
-                    onClick={() => activate(i)}
-                  >
-                    {label(i)}
-                  </button>
-                ))
+              <span className={enabled ? "ss-subtitle" : "warn"}>
+                {enabled ? "已开 " + enabled + " / " + tracks.length : "全部静音"}
+              </span>
+              {enabled < tracks.length && (
+                <button onClick={() => setTracks((prev) => prev.map((t) => ({ ...t, audible: true })))}>
+                  全开
+                </button>
               )}
               <select
                 aria-label="速度"
                 value={speed}
                 onChange={(e) => {
                   setSpeed(+e.target.value);
-                  if (player.playing) play(active, player.time, loop, +e.target.value);
+                  if (player.playing) play(player.time, loop, +e.target.value);
                 }}
               >
                 {[0.5, 0.75, 1, 1.25, 1.5, 2].map((n) => (
@@ -592,7 +606,6 @@ export function Studio({ root, initial, open, samples }: Props) {
                 title="切换原音量 / 峰值对齐（本段峰值 −6 dBFS，最多增益 60 dB）"
                 onClick={() => {
                   normalize(!match);
-                  player.volume(level(samplesById.current.get(current.id), volume, !match));
                 }}
               >
                 {match ? "峰值对齐" : "原音量"}
@@ -606,7 +619,6 @@ export function Studio({ root, initial, open, samples }: Props) {
                 value={volume}
                 onChange={(e) => {
                   setVolume(+e.target.value);
-                  player.volume(level(samplesById.current.get(current.id), +e.target.value));
                 }}
               />
             </div>
@@ -857,7 +869,7 @@ export function Studio({ root, initial, open, samples }: Props) {
                 <button onClick={() => pick(cursor, null)}>清除</button>
               </>
             ) : (
-              "单击定位 · 拖动选区 · 空格播放 · L 循环 · A–F 切轨"
+              "单击定位 · 拖动选区 · 空格播放 · L 循环 · A–F 开关声音 · Shift + 点击只听一路"
             )}
             <span className="ss-fill" />
             {selection ? "选区" : "视区"}电平
@@ -877,7 +889,7 @@ export function Studio({ root, initial, open, samples }: Props) {
                 key={t.id}
                 track={t}
                 index={i}
-                active={i === active}
+
                 samples={samples}
                 page={page}
                 span={span}
@@ -889,17 +901,14 @@ export function Studio({ root, initial, open, samples }: Props) {
                 maxHz={hz}
                 windowMs={ms}
                 register={register}
-                activate={() => activate(i)}
+                toggleSound={(solo) => toggleSound(i, solo)}
                 remove={() => remove(i)}
                 change={(channel) => {
                   stop();
                   setTracks(tracks.map((v) => (v === t ? { ...v, channel } : v)));
                 }}
                 duplicate={() => duplicate(t)}
-                pick={(time, range) => {
-                  setActive(i);
-                  pick(time, range);
-                }}
+                pick={pick}
               />
             );
           })}
