@@ -68,12 +68,12 @@ export function clock(t: number, digits = 3) {
 
 // Gain is per decoded segment. Neither the samples nor their absolute level readings change.
 const peaks = new WeakMap<Float32Array, number>();
-export function peakGain(x: Float32Array, target = -1) {
+export function peakGain(x: Float32Array, target = -1, silence = 0) {
   let peak = peaks.get(x);
   if (peak === undefined) {
     peak = 0;
     for (let i = 0; i < x.length; i++) peak = Math.max(peak, Math.abs(x[i]));
     peaks.set(x, peak);
   }
-  return peak > 0 ? clamp(target - db(peak), -100, 60) : 0;
+  return peak > 0 ? clamp(target - db(peak), -100, 60) : silence;
 }

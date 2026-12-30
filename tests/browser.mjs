@@ -138,14 +138,16 @@ try {
   await page.getByLabel("分段起点（秒）").fill("28.5");
   await click("跳转");
   await page.locator(".levels").nth(count).waitFor();
+  await page.getByLabel("显示设置").click();
   await page.getByLabel("频率上限").selectOption("8000");
-  await click("自适应");
+  await page.getByLabel("幅度刻度").selectOption("auto");
   await click("▶ 播放");
   await page.waitForTimeout(300);
   assert.equal(await enabled(), count + 1);
   await page.keyboard.press("Shift+" + "abcdef"[count]);
   await page.waitForTimeout(350);
-  assert.match(await page.locator(".current .ss-meta").innerText(), /44,100 Hz/);
+  assert.match(await page.locator(".current").getAttribute("aria-label"), /reference.flac/);
+  assert.match(await page.locator(".ss-group .ss-meta").last().textContent(), /44,100 Hz/);
   assert.match(await page.locator(".timer").innerText(), /00:29/);
   await page.keyboard.press("Space");
   const addFile = async (path) => {
@@ -176,11 +178,7 @@ try {
     .nth(count + 4)
     .waitFor();
   assert.deepEqual(await channels(), [...sequence(count), ...sequence(4)]);
-  await page
-    .locator(".ss-strip")
-    .nth(count + 1)
-    .getByText("显示全部通道", { exact: false })
-    .click();
+  await page.locator(".ss-group").last().getByText("显示全部通道", { exact: false }).click();
   await page
     .locator(".levels")
     .nth(count + 8)
@@ -194,6 +192,7 @@ try {
   await click("仅前 4 通道");
   assert.deepEqual(await channels(), [...sequence(count), ...sequence(4)]);
   assert.equal(await enabled(), 5);
+  await page.getByLabel("显示设置").click();
   await click("标准高度");
   assert.equal(
     await page

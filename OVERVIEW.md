@@ -1,8 +1,8 @@
 Speech Scope lets you listen to the same moment in a noisy recording, an enhanced output and a clean reference. Open audio from Explorer or the Speech Scope workspace panel. Drag across a waveform or spectrogram to select a phrase, loop it, then Shift-click a speaker button to hear one track on its own.
 
-Each file opens with up to four channels visible and enabled. Expand the first track to show all channels. Enabled tracks play together with equal weights. Use a shared level scale to compare amplitudes, or scale each display independently to inspect quiet sounds. Peak and RMS readings always use the original samples.
+Each file opens with up to four channels visible and enabled. Expand the recording beside its file name to show all channels. Enabled tracks play together with equal weights. Fixed scale shows original levels. Linked auto keeps the relative amplitudes intact while scaling all displayed tracks together. Per-track scaling helps inspect quiet sounds. Peak and RMS readings always use the original samples.
 
-Drag to select speech in a multichannel file to see which channel arrives first and which has the most energy. Open **Channel details** for relative delay, phase at a chosen frequency and RMS. The host compares all original channels, including muted and hidden ones.
+Drag to select speech in a multichannel file to see which channel arrives first and which has the most energy. Adjust the selection edges on the shared ruler. Open **Channel details** (or **Details** on narrow panels) for relative delay, phase at a chosen frequency and RMS. The host compares all original channels, including muted and hidden ones.
 
 ## Requirements and access
 

@@ -102,9 +102,9 @@ export function Plot({
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
   const drag = useRef<number | null>(null);
   const powers = useRef<Float32Array | null>(null);
-  const ruler = compact ? 17 : 22;
-  const wh = mode === "spec" ? 0 : compact ? 42 : 84;
-  const sh = mode === "wave" ? 0 : compact ? 76 : 176;
+
+  const wh = mode === "spec" ? 0 : compact ? (mode === "wave" ? 140 : 58) : 84;
+  const sh = mode === "wave" ? 0 : compact ? (mode === "spec" ? 140 : 82) : 176;
   const hzTop = maxHz || rate / 2;
   useEffect(() => {
     const r = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width)));
@@ -166,8 +166,8 @@ export function Plot({
   const at = (x: number) => lo + clamp(x / width, 0, 1) * (hi - lo);
   const pct = (t: number) => ((t - lo) / (hi - lo)) * 100 + "%";
   const limit = (10 ** (-gain / 20)).toPrecision(2).replace(/^0\./, ".");
-  const ticks = Math.max(1, Math.floor(width / 105) - 1);
-  const y = hover ? Math.floor(hover.y - wh - ruler) : -1;
+
+  const y = hover ? Math.floor(hover.y - wh) : -1;
   const col = hover ? Math.floor((hover.x / width) * Math.min(width, 1600)) : 0;
   const level = powers.current?.[y * Math.min(width, 1600) + col];
   const coords = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -177,7 +177,6 @@ export function Plot({
   return (
     <div className="ss-grid">
       <div className="axis">
-        <div style={{ height: ruler }}>{tr("time")}</div>
         {wh > 0 && (
           <div style={{ height: wh }}>
             <span>{gain ? "+" + limit : "+1"}</span>
@@ -221,21 +220,8 @@ export function Plot({
         }}
         onPointerLeave={() => setHover(null)}
       >
-        <div className="ss-ruler" style={{ height: ruler }}>
-          {Array.from({ length: ticks + 1 }, (_, i) => (
-            <span
-              key={i}
-              style={{
-                left: (i / ticks) * 100 + "%",
-                transform: i === ticks ? "translateX(-100%)" : undefined,
-              }}
-            >
-              {clock(page + lo + ((hi - lo) * i) / ticks, hi - lo < 0.05 ? 5 : hi - lo < 2 ? 3 : 2)}
-            </span>
-          ))}
-        </div>
-        {wh > 0 && <canvas ref={waveCanvas} style={{ height: wh }} />}
-        {sh > 0 && <canvas ref={specCanvas} style={{ height: sh }} />}
+        {wh > 0 && <canvas aria-label={tr("wave")} ref={waveCanvas} style={{ height: wh }} />}
+        {sh > 0 && <canvas aria-label={tr("spec")} ref={specCanvas} style={{ height: sh }} />}
         {selection && (
           <div
             className="ss-selection"

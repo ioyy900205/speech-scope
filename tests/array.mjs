@@ -63,6 +63,34 @@ try {
     assert.equal(await page.locator(".ss-max b").textContent(), "CH 6");
   };
   await check();
+  const gains = () =>
+    page.locator(".ss-strip").evaluateAll((els) => els.map((el) => Number(el.dataset.gain)));
+  assert.deepEqual(await gains(), [0, 0, 0, 0]);
+  const scale = page.getByLabel("幅度刻度");
+  await scale.selectOption("joint");
+  const shared = await gains();
+  assert(shared[0] > 0 && new Set(shared).size === 1);
+  await scale.selectOption("auto");
+  assert.equal(new Set(await gains()).size, 4);
+  await check();
+  await scale.selectOption("fixed");
+  const ruler = page.locator(".ss-ruler");
+  assert.equal(await ruler.count(), 1);
+  const time = await ruler.boundingBox();
+  assert.equal(plot.x, time.x);
+  assert.equal(plot.width, time.width);
+  await page.mouse.move(time.x + time.width * 0.2, time.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(time.x + time.width * 0.3, time.y + 6, { steps: 4 });
+  await page.mouse.up();
+  assert.match(await page.locator(".ss-range").innerText(), /00:00.90/);
+  await page.getByLabel("设置选区").click();
+  await page.getByLabel("选区起点（秒）").fill("0.4");
+  await page.getByLabel("选区终点（秒）").fill("1.4");
+  await page.getByText("应用", { exact: true }).click();
+  await check();
+  assert.equal(await page.locator(".ss-readout").count(), 4);
+  assert.equal(await page.locator(".ss-selection").count(), 4);
   await page.locator(".ss-summary button").click();
   assert.equal(await page.locator(".ss-table tbody tr").count(), 6);
   await page.locator(".ss-report select").first().selectOption("1");
@@ -78,6 +106,7 @@ try {
   await hz.fill("500");
   await check();
   assert.match(await page.locator(".ss-table tbody tr").nth(3).innerText(), /13[45]\.\d°/);
+  await page.keyboard.press("Escape");
   await page
     .getByRole("switch")
     .first()
@@ -111,10 +140,11 @@ try {
   await page.locator(".ss-first b").waitFor();
   assert.equal(await page.locator(".ss-first b").textContent(), "CH 1 / CH 2");
   assert.equal(await page.locator(".ss-max b").textContent(), "CH 1 / CH 2");
+  await page.locator(".ss-summary button").click();
   assert.equal(await page.locator(".ss-table tbody tr").count(), 2);
   await choose.selectOption({ label: "microphones.wav" });
   await check();
-  await page.getByText("清除", { exact: true }).click();
+  await page.getByLabel("清除", { exact: true }).click();
   assert.equal(await page.locator(".ss-first").count(), 0);
   assert.deepEqual(errors, []);
   console.log("All-channel analysis passed");

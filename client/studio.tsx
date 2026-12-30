@@ -1,6 +1,7 @@
-import { Comparison, type Measure } from "./comparison";
+import { Timeline, Interval } from "./timeline";
+import { Comparison, useAnalysis, Readout, type Reading, type Measure } from "./comparison";
 import { useText } from "./i18n";
-import { useEffect, useRef, useState, useMemo } from "react";
+import { Fragment, useEffect, useRef, useState, useMemo } from "react";
 import type { RpcInput } from "@getpaseo/plugin";
 import {
   openRpc,
@@ -28,11 +29,8 @@ type Track = AudioInfo & { audible: boolean; id: number; group: number; channel:
 const name = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 const parent = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 const join = (p: string, f: string) => p.replace(/\/$/, "") + "/" + f;
-const colors = ["#55e2c3", "#72b9ff", "#f6b964", "#cf9dfb", "#f689a2", "#96d86b"];
 const defaultChannels = 4;
 const label = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : String(i + 1));
-const trackColor = (i: number) => colors[i % colors.length];
-
 // Bound concurrent FFmpeg requests when a large microphone array is expanded.
 const waiting: Array<() => void> = [];
 let running = 0;
@@ -48,30 +46,76 @@ async function decode(load: () => Promise<void>) {
   }
 }
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
-function Levels({ x, rate, range: [start, end] }: { x: Float32Array; rate: number; range: Span }) {
+function Levels({
+  x,
+  rate,
+  range: [start, end],
+  row,
+  gain,
+  radius,
+}: {
+  x: Float32Array;
+  rate: number;
+  range: Span;
+  row?: Reading;
+  gain: number;
+  radius: number;
+}) {
   const tr = useText();
   const values = useMemo(() => stats(x, start * rate, end * rate), [x, rate, start, end]);
   const db = (v: number) => (isFinite(v) ? v.toFixed(1) : "−∞");
   return (
-    <div className="ss-row levels">
+    <div className={"levels" + (row ? " measured" : "")}>
+      {row && <Readout row={row} radius={radius} />}
       {values.samples ? (
-        <>
-          <span>
-            {tr("peak")} <b>{db(values.peak)}</b>
+        <div className="ss-stats">
+          <span className="ss-peak">
+            {tr("peak")} <b>{db(values.peak)}</b> dBFS
           </span>
-          <span>
+          <span className="ss-rms">
             RMS <b>{db(values.rms)}</b> dBFS
           </span>
-          <span title={tr("fullTip")} className={values.full ? "warn" : ""}>
+          <span title={tr("fullTip")} className={values.full ? "warn" : "ss-full"}>
             {tr("full")} {values.full}
           </span>
-          <span>
+          <span className="ss-count">
             {values.samples.toLocaleString()} {tr("samples")}
           </span>
-        </>
+          {gain !== 0 && (
+            <span className="ss-gain" title={tr("gainHint")}>
+              {tr("display")} {gain > 0 ? "+" : ""}
+              {gain.toFixed(1)} dB
+            </span>
+          )}
+        </div>
       ) : (
         tr("empty")
       )}
+    </div>
+  );
+}
+function FileName({ track: t }: { track: Track }) {
+  return (
+    <div
+      className="ss-file"
+      title={
+        t.path +
+        " · " +
+        t.rate +
+        " Hz · " +
+        t.channels +
+        " ch · " +
+        t.codec +
+        " · " +
+        clock(t.duration, 2)
+      }
+    >
+      <strong>{name(t.path)}</strong>
+      <span className="ss-meta">
+        {t.rate.toLocaleString()} Hz　{t.channels} ch　{t.codec.replace("pcm_", "")}
+        {"　"}
+        {clock(t.duration, 2)}
+      </span>
     </div>
   );
 }
@@ -124,9 +168,10 @@ function useAudio(t: Track, page: number, span: number, samples: Props["samples"
 }
 type StripProps = {
   compact: boolean;
-  toggleChannels?: () => void;
-  all: boolean;
-  auto: boolean;
+  scale: string;
+  commonGain: number;
+  row?: Reading;
+  radius: number;
   track: Track;
   index: number;
 
@@ -150,10 +195,11 @@ type StripProps = {
 function Strip(p: StripProps) {
   const tr = useText();
   const t = p.track,
-    color = trackColor(p.index);
+    row = p.row;
+  const channel = t.channel < 0 ? tr("mix") : "CH " + (t.channel + 1);
   const state = useAudio(t, p.page, p.span, p.samples),
     x = state?.data;
-  const gain = useMemo(() => (p.auto && x ? peakGain(x) : 0), [p.auto, x]);
+  const gain = p.scale === "joint" ? p.commonGain : p.scale === "auto" && x ? peakGain(x) : 0;
   useEffect(() => {
     p.register(t.id, x);
     return () => p.register(t.id);
@@ -161,42 +207,12 @@ function Strip(p: StripProps) {
   return (
     <section
       className={"ss-strip" + (t.audible ? " current" : "")}
-      style={{ "--track": color } as React.CSSProperties}
+      aria-label={name(t.path) + " " + channel}
+      data-gain={gain}
     >
-      <div className="ss-row ss-head">
-        <button
-          className="ss-label"
-          role="switch"
-          aria-checked={t.audible}
-          aria-label={label(p.index) + " " + tr("sound")}
-          onClick={(e) => p.toggleSound(e.shiftKey)}
-          title={tr("soundHint")}
-        >
-          {label(p.index)}
-          <svg
-            viewBox="0 0 24 24"
-            width="16"
-            height="16"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M3 9h4l5-4v14l-5-4H3z" />
-            <path d={t.audible ? "M16 9q3 3 0 6M19 6q6 6 0 12" : "M16 9l6 6m0-6-6 6"} />
-          </svg>
-          {t.audible ? tr("on") : tr("off")}
-        </button>
-        <strong title={t.path}>{name(t.path)}</strong>
-        <span className="ss-meta">
-          {t.rate.toLocaleString("en-US")} Hz　{t.channels} ch　{t.codec.replace("pcm_", "")}
-          {" · "}
-          {clock(t.duration, 2)}
-        </span>
-        {t.channels > 1 && (
-          <>
+      <div className="ss-head">
+        <div className="ss-row ss-channel">
+          {t.channels > 1 ? (
             <select
               aria-label={label(p.index) + " " + tr("channel")}
               value={t.channel}
@@ -209,19 +225,70 @@ function Strip(p: StripProps) {
               ))}
               <option value={-1}>{tr("mix")}</option>
             </select>
-            {p.toggleChannels && (
-              <button className="accent" onClick={p.toggleChannels}>
-                {p.all ? tr("firstFour") : tr("all") + " (" + t.channels + ")"}
-              </button>
-            )}
-            <button title={tr("nextChannel")} onClick={p.duplicate}>
-              {tr("addChannel")}
+          ) : (
+            <b>CH 1</b>
+          )}
+          <button
+            className="ss-x"
+            aria-label={tr("remove") + " " + name(t.path) + " " + channel}
+            title={tr("remove")}
+            onClick={p.remove}
+          >
+            ×
+          </button>
+        </div>
+        <div className="ss-row">
+          <button
+            className="ss-label"
+            role="switch"
+            aria-checked={t.audible}
+            aria-label={name(t.path) + " " + channel + " " + tr("sound")}
+            onClick={(e) => p.toggleSound(e.shiftKey)}
+            title={tr("soundHint") + (p.index < 6 ? " (" + label(p.index) + ")" : "")}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M3 9h4l5-4v14l-5-4H3z" />
+              <path d={t.audible ? "M16 9q3 3 0 6M19 6q6 6 0 12" : "M16 9l6 6m0-6-6 6"} />
+            </svg>
+            {t.audible ? tr("on") : tr("off")}
+          </button>
+
+          {t.channels > 1 && (
+            <button
+              className="ss-x"
+              title={tr("nextChannel")}
+              aria-label={tr("addChannel") + " " + channel}
+              onClick={p.duplicate}
+            >
+              ＋
             </button>
+          )}
+        </div>
+        {row && (
+          <>
+            <span
+              className={"ss-tag " + (row.early ? "ss-early" : row.high ? "ss-high" : "")}
+              title={row.tag}
+            >
+              {row.tag}
+            </span>
+            <span className={"ss-mini " + (row.early ? "ss-early" : "")}>
+              {row.time}
+              {row.inverted && <b className="warn"> · {tr("inverse")}</b>}
+            </span>
+            <span className={"ss-mini " + (row.high ? "ss-high" : "")}>{row.rms} dBFS</span>
           </>
         )}
-        <button title={tr("remove")} onClick={p.remove}>
-          ×
-        </button>
       </div>
       {x?.length ? (
         <>
@@ -235,20 +302,20 @@ function Strip(p: StripProps) {
             selection={p.selection}
             cursor={p.cursor}
             mode={p.mode}
-            color={color}
+            color="#85bff6"
             maxHz={p.maxHz}
             floor={p.floor}
             windowMs={p.windowMs}
             onPick={p.pick}
           />
-          <div className="ss-row ss-bottom">
-            <Levels x={x} rate={t.rate} range={p.selection ?? p.view} />
-            <span className="ss-fill" />
-            <span title={tr("gainHint")}>
-              {tr("display")} {gain > 0 ? "+" : ""}
-              {gain.toFixed(1)} dB
-            </span>
-          </div>
+          <Levels
+            x={x}
+            rate={t.rate}
+            range={p.selection ?? p.view}
+            row={row}
+            radius={p.radius}
+            gain={gain}
+          />
         </>
       ) : (
         <div className={"ss-state" + (state?.error ? " warn" : "")}>
@@ -276,8 +343,21 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
     [raw, setRaw] = useState<Raw>({ rate: 16000, channels: 1, encoding: "s16le" });
   const [error, fail] = useState(""),
     [loading, busy] = useState(false);
-  const [auto, scale] = useState(true),
-    [match, normalize] = useState(false);
+  const [scale, setScale] = useState("fixed");
+  const summary = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const [panel, setPanel] = useState("");
+  const [sidebar, setSidebar] = useState(true);
+  useEffect(() => {
+    const bar = top.current!;
+    const observer = new ResizeObserver(() =>
+      bar.parentElement?.style.setProperty("--transport", bar.offsetHeight + "px"),
+    );
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
+  const togglePanel = (name: string) => setPanel(panel === name ? "" : name);
+  const [match, normalize] = useState(false);
   const [dense, setDense] = useState<boolean>();
   const compact = dense ?? tracks.length >= 3;
   const [mode, setMode] = useState("both"),
@@ -381,6 +461,7 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
     if (!tracks.length || page >= info.duration) go(0);
     else if (info.rate * windowSec > 1536000) go(page);
     show(false);
+    setPanel("");
     fail("");
   }
   // Keep each opening of a file independent, even for the same path with different raw settings.
@@ -395,6 +476,27 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
   }, [tracks]);
   const arrays = Array.from(groups.values(), (g) => g[0]).filter((t) => t.channels > 1);
   const file = arrays.find((t) => t.group === target) ?? arrays[0];
+  const analysis = useAnalysis(file, page, selection, measure);
+  const commonGain = useMemo(() => {
+    if (scale !== "joint") return 0;
+    let gain = Infinity;
+    for (const data of samplesById.current.values()) gain = Math.min(gain, peakGain(data, -1, Infinity));
+    return Number.isFinite(gain) ? gain : 0;
+  }, [scale, loaded]);
+  function fileHeader(t: Track) {
+    const group = groups.get(t.group)!;
+    const all = group.length === t.channels && group.every((v, j) => v.channel === j);
+    return (
+      <>
+        <FileName track={t} />
+        {t.channels > defaultChannels && (
+          <button className="accent ss-all" onClick={() => showChannels(t, !all)}>
+            {all ? tr("firstFour") : tr("all") + " (" + t.channels + ")"}
+          </button>
+        )}
+      </>
+    );
+  }
   function replaceGroup(t: Track, group: Track[]) {
     const before = tracks.findIndex((v) => v.group === t.group);
     const after = before + groups.get(t.group)!.length;
@@ -425,6 +527,7 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
     busy(false);
     stop();
     const left = tracks.filter((_, j) => i !== j);
+    setPanel("");
     setTracks(left);
 
     go(page >= Math.max(0, ...left.map((t) => t.duration)) ? 0 : page);
@@ -499,6 +602,12 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
     if (player.playing) play(player.time, !loop);
   }
   function keyboard(e: React.KeyboardEvent) {
+    if (panel && e.key === "Escape") {
+      setPanel("");
+      e.stopPropagation();
+      return;
+    }
+    if (e.key === " " && e.target instanceof HTMLButtonElement) return;
     if (
       !current ||
       e.metaKey ||
@@ -521,20 +630,49 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
     e.preventDefault();
     e.stopPropagation();
   }
+  const zoomControls = (
+    <div className="ss-zooms">
+      <button aria-label={tr("out")} title={tr("out")} onClick={() => zoomBy(2)}>
+        −
+      </button>
+      <button aria-label={tr("in")} title={tr("in")} onClick={() => zoomBy(0.5)}>
+        ＋
+      </button>
+      <button
+        disabled={!selection && !zoom}
+        onClick={() => {
+          setPanel("");
+          setZoom(zoom ? null : selection);
+        }}
+      >
+        {zoom ? tr("fit") : tr("zoom")}
+      </button>
+    </div>
+  );
   return (
     <div
-      className={"scope-app" + (compact ? " ss-compact" : "")}
+      className={"scope-app" + (compact ? " ss-compact" : "") + (sidebar ? "" : " ss-hide-side")}
       tabIndex={0}
       onKeyDown={keyboard}
+      onMouseDown={(e) => {
+        // Keep the transport shortcuts after a mouse click. Keyboard focus retains native button activation.
+        if ((e.target as Element).closest("button") && e.button === 0) {
+          e.preventDefault();
+          e.currentTarget.focus({ preventScroll: true });
+        }
+      }}
       onPointerDown={(e) => {
-        if (!(e.target as HTMLElement).closest("input,select,button"))
+        if (!(e.target as Element).closest(".ss-popup,[data-panel],.ss-summary button,.ss-play-options"))
+          setPanel("");
+        if (!(e.target as Element).closest("input,select,button"))
           e.currentTarget.focus({ preventScroll: true });
       }}
     >
       <style>{css}</style>
-      <div className="ss-top">
-        <div className="ss-row">
+      <div className="ss-top" ref={top}>
+        <div className="ss-row ss-controls">
           <svg
+            aria-hidden="true"
             width="28"
             height="28"
             viewBox="0 0 28 28"
@@ -548,8 +686,89 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
             ))}
           </svg>
           <strong className="ss-brand">Speech Scope</strong>
-          <span className="ss-sub">{tr("subtitle")}</span>
-          <span className="ss-fill" />
+          {current ? (
+            <>
+              <button className="play" onClick={toggle} title={tr("space")}>
+                {playing ? tr("pause") : tr("play")}
+              </button>
+              <button
+                onClick={() => {
+                  stop();
+                  seek(selection?.[0] ?? 0);
+                }}
+                aria-label={tr("rewind")}
+                title={tr("rewind")}
+              >
+                |◀
+              </button>
+              <button
+                className={loop ? "on" : ""}
+                aria-pressed={loop}
+                onClick={toggleLoop}
+                title={tr("loopHint")}
+              >
+                {tr("loop")}
+              </button>
+              <span className="timer">
+                {clock(page + cursor)} <small>/ {clock(duration, 1)}</small>
+              </span>
+              <span className="ss-fill" />
+              {!enabled && <span className="ss-subtitle warn">{tr("muted")}</span>}
+              {enabled < tracks.length && (
+                <button onClick={() => setTracks((prev) => prev.map((t) => ({ ...t, audible: true })))}>
+                  {tr("enable")}
+                </button>
+              )}
+              <button
+                data-panel
+                className="ss-play-toggle"
+                aria-expanded={panel === "play"}
+                onClick={() => togglePanel("play")}
+                aria-label={tr("playback")}
+              >
+                {speed}× ▾
+              </button>
+              <div className={"ss-row ss-play-options" + (panel === "play" ? " open" : "")}>
+                <select
+                  aria-label={tr("speed")}
+                  value={speed}
+                  onChange={(e) => {
+                    setSpeed(+e.target.value);
+                    if (player.playing) play(player.time, loop, +e.target.value);
+                  }}
+                >
+                  {[0.5, 0.75, 1, 1.25, 1.5, 2].map((n) => (
+                    <option key={n} value={n}>
+                      {n}×
+                    </option>
+                  ))}
+                </select>
+                <button
+                  aria-pressed={match}
+                  className={match ? "on" : ""}
+                  title={tr("matchHint")}
+                  onClick={() => {
+                    normalize(!match);
+                  }}
+                >
+                  {match ? tr("matched") : tr("original")}
+                </button>
+                <input
+                  aria-label={tr("volume")}
+                  type="range"
+                  min="0"
+                  max="1"
+                  step=".01"
+                  value={volume}
+                  onChange={(e) => {
+                    setVolume(+e.target.value);
+                  }}
+                />
+              </div>
+            </>
+          ) : (
+            <span className="ss-fill" />
+          )}
           <button
             className="accent"
             onClick={() => {
@@ -570,69 +789,6 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
         </div>
         {current && (
           <>
-            <div className="ss-row ss-controls">
-              <button className="play" onClick={toggle} title={tr("space")}>
-                {playing ? tr("pause") : tr("play")}
-              </button>
-              <button
-                onClick={() => {
-                  stop();
-                  seek(selection?.[0] ?? 0);
-                }}
-                title={tr("rewind")}
-              >
-                |◀
-              </button>
-              <button className={loop ? "on" : ""} onClick={toggleLoop} title={tr("loopHint")}>
-                {tr("loop")}
-              </button>
-              <span className="timer">
-                {clock(page + cursor)} <small>/ {clock(duration, 1)}</small>
-              </span>
-              <span className="ss-fill" />
-              <span className={enabled ? "ss-subtitle" : "warn"}>
-                {enabled ? tr("enabled") + " " + enabled + " / " + tracks.length : tr("muted")}
-              </span>
-              {enabled < tracks.length && (
-                <button onClick={() => setTracks((prev) => prev.map((t) => ({ ...t, audible: true })))}>
-                  {tr("enable")}
-                </button>
-              )}
-              <select
-                aria-label={tr("speed")}
-                value={speed}
-                onChange={(e) => {
-                  setSpeed(+e.target.value);
-                  if (player.playing) play(player.time, loop, +e.target.value);
-                }}
-              >
-                {[0.5, 0.75, 1, 1.25, 1.5, 2].map((n) => (
-                  <option key={n} value={n}>
-                    {n}×
-                  </option>
-                ))}
-              </select>
-              <button
-                className={match ? "on" : ""}
-                title={tr("matchHint")}
-                onClick={() => {
-                  normalize(!match);
-                }}
-              >
-                {match ? tr("matched") : tr("original")}
-              </button>
-              <input
-                aria-label={tr("volume")}
-                type="range"
-                min="0"
-                max="1"
-                step=".01"
-                value={volume}
-                onChange={(e) => {
-                  setVolume(+e.target.value);
-                }}
-              />
-            </div>
             {duration > windowSec && (
               <div className="ss-row pages">
                 <button disabled={!page} onClick={() => go(Math.max(0, page - windowSec))}>
@@ -677,23 +833,15 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
                 </button>
               </div>
             )}
-            {file && (
-              <Comparison
-                files={arrays}
-                file={file}
-                choose={choose}
-                page={page}
-                selection={selection}
-                measure={measure}
-              />
-            )}
           </>
         )}
       </div>
       {error && (
-        <div className="ss-row ss-error">
+        <div className="ss-row ss-error" role="alert">
           <span className="ss-fill">{error}</span>
-          <button onClick={() => fail("")}>×</button>
+          <button aria-label={tr("clear")} onClick={() => fail("")}>
+            ×
+          </button>
         </div>
       )}
       {browser && (
@@ -717,6 +865,7 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
             <button
               type="button"
               title={tr("parent")}
+              aria-label={tr("parent")}
               onClick={() => browse(parent(folder?.path ?? input))}
             >
               ↑
@@ -724,6 +873,8 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
             <input
               aria-label={tr("path")}
               className="ss-fill"
+              spellCheck={false}
+              autoComplete="off"
               value={input}
               placeholder={tr("paste")}
               onChange={(e) => setInput(e.target.value)}
@@ -772,6 +923,7 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
               >
                 <input
                   className="ss-fill"
+                  aria-label={tr("filter")}
                   placeholder={tr("filter")}
                   value={query}
                   onChange={(e) => filter(e.target.value)}
@@ -782,6 +934,7 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
                 </span>
                 <button
                   type="button"
+                  aria-label={tr("previous")}
                   disabled={!offset}
                   onClick={() => browse(folder.path, query, offset - 150)}
                 >
@@ -789,6 +942,7 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
                 </button>
                 <button
                   type="button"
+                  aria-label={tr("next")}
                   disabled={offset + 150 >= folder.total}
                   onClick={() => browse(folder.path, query, offset + 150)}
                 >
@@ -817,64 +971,127 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
       {current && (
         <>
           <div className="ss-row ss-tools">
-            <button className={auto ? "on" : ""} title={tr("scaleHint")} onClick={() => scale(!auto)}>
-              {auto ? tr("auto") : tr("fixed")}
-            </button>
-            <select aria-label={tr("view")} value={mode} onChange={(e) => setMode(e.target.value)}>
-              {(["both", "wave", "spec"] as const).map((v) => (
-                <option key={v} value={v}>
+            {groups.size === 1 ? (
+              fileHeader(current)
+            ) : (
+              <span className="ss-meta">
+                {groups.size} {tr("items")}
+              </span>
+            )}
+            <span className="ss-fill" />
+            <div className="ss-views" role="group" aria-label={tr("view")}>
+              {(["wave", "spec", "both"] as const).map((v) => (
+                <button key={v} aria-pressed={mode === v} onClick={() => setMode(v)}>
+                  {tr(v)}
+                </button>
+              ))}
+            </div>
+            <select
+              className="ss-scaling"
+              aria-label={tr("scale")}
+              title={tr("scaleHint")}
+              value={scale}
+              onChange={(e) => setScale(e.target.value)}
+            >
+              {(["fixed", "joint", "auto"] as const).map((v) => (
+                <option value={v} key={v}>
                   {tr(v)}
                 </option>
               ))}
             </select>
-            {mode !== "wave" && (
-              <>
-                <select
-                  aria-label={tr("window")}
-                  title={tr("window")}
-                  value={ms}
-                  onChange={(e) => setMs(+e.target.value)}
+            <button
+              data-panel
+              className="ss-settings-btn"
+              aria-label={tr("settings")}
+              title={tr("settings")}
+              aria-expanded={panel === "settings"}
+              onClick={() => togglePanel("settings")}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M3 6h8m4 0h6M3 17h2m4 0h12" />
+                <circle cx="13" cy="6" r="2" />
+                <circle cx="7" cy="17" r="2" />
+              </svg>
+              <span className="ss-long">{tr("settings")}</span>
+            </button>
+            {panel === "settings" && (
+              <div className="ss-row ss-popup ss-settings">
+                {mode !== "wave" && (
+                  <>
+                    <label>
+                      {tr("window")}{" "}
+                      <select
+                        aria-label={tr("window")}
+                        title={tr("window")}
+                        value={ms}
+                        onChange={(e) => setMs(+e.target.value)}
+                      >
+                        {[8, 16, 32, 64, 128].map((n) => (
+                          <option key={n} value={n}>
+                            {n} ms
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      {tr("frequency")}{" "}
+                      <select
+                        aria-label={tr("frequency")}
+                        value={hz}
+                        onChange={(e) => setHz(+e.target.value)}
+                      >
+                        <option value={0}>{tr("native")}</option>
+                        {[2000, 4000, 8000, 12000, 16000, 24000].map((n) => (
+                          <option key={n} value={n}>
+                            {n / 1000} kHz
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      {tr("range")}{" "}
+                      <select
+                        aria-label={tr("range")}
+                        value={floor}
+                        onChange={(e) => setFloor(+e.target.value)}
+                      >
+                        {[60, 80, 90, 100, 120].map((n) => (
+                          <option key={n} value={n}>
+                            −{n} dB
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </>
+                )}
+                <button onClick={() => setDense(!compact)}>
+                  {compact ? tr("normal") : tr("compact")}
+                </button>
+                <button
+                  className={"ss-side-choice" + (sidebar ? " on" : "")}
+                  aria-pressed={sidebar}
+                  onClick={() => setSidebar(!sidebar)}
                 >
-                  {[8, 16, 32, 64, 128].map((n) => (
-                    <option key={n} value={n}>
-                      {n} ms
-                    </option>
+                  {tr("sidebar")}
+                </button>
+                {zoomControls}
+                <span className="ss-note">{tr("help")}</span>
+                <div className="ss-small ss-files-info">
+                  {Array.from(groups.values(), (g) => (
+                    <FileName key={g[0].group} track={g[0]} />
                   ))}
-                </select>
-                <select aria-label={tr("frequency")} value={hz} onChange={(e) => setHz(+e.target.value)}>
-                  <option value={0}>{tr("native")}</option>
-                  {[2000, 4000, 8000, 12000, 16000, 24000].map((n) => (
-                    <option key={n} value={n}>
-                      {n / 1000} kHz
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label={tr("range")}
-                  value={floor}
-                  onChange={(e) => setFloor(+e.target.value)}
-                >
-                  {[60, 80, 90, 100, 120].map((n) => (
-                    <option key={n} value={n}>
-                      −{n} dB
-                    </option>
-                  ))}
-                </select>
-                <span className="ss-scale" style={{ background: gradient }} />0
-              </>
+                </div>
+              </div>
             )}
-            <span className="ss-fill" />
-            <button onClick={() => setDense(!compact)}>{compact ? tr("normal") : tr("compact")}</button>
-            <button title={tr("out")} onClick={() => zoomBy(2)}>
-              −
-            </button>
-            <button title={tr("in")} onClick={() => zoomBy(0.5)}>
-              ＋
-            </button>
-            <button disabled={!selection} onClick={() => setZoom(selection)}>
-              {tr("zoom")}
-            </button>
-            <button onClick={() => setZoom(null)}>{tr("fit")}</button>
+            {zoomControls}
           </div>
           {zoom && (
             <div className="ss-row pages">
@@ -882,6 +1099,7 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
               <input
                 type="range"
                 min="0"
+                aria-label={tr("pan")}
                 max={Math.max(0, span - view[1] + view[0])}
                 step="any"
                 value={view[0]}
@@ -889,61 +1107,144 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
               />
             </div>
           )}
-          <div className="ss-row ss-help">
-            {selection ? (
-              <>
-                <b>{tr("selection")}</b> {clock(page + selection[0])} – {clock(page + selection[1])}
-                {" · "}
-                {((selection[1] - selection[0]) * 1000).toFixed(2)} ms
-                <button onClick={() => pick(cursor, null)}>{tr("clear")}</button>
-              </>
-            ) : (
-              tr("help")
-            )}
-            <span className="ss-fill" />
-            {selection ? tr("selectionLevels") : tr("viewLevels")}
-          </div>
-          {tracks.map((t, i) => {
-            const group = groups.get(t.group)!;
-            const first = group[0] === t;
-            const all = first && group.length === t.channels && group.every((v, j) => v.channel === j);
-            return (
-              <Strip
-                compact={compact}
-                all={all}
-                toggleChannels={
-                  first && t.channels > defaultChannels ? () => showChannels(t, !all) : undefined
-                }
-                auto={auto}
-                key={t.id}
-                track={t}
-                index={i}
-
-                samples={samples}
-                page={page}
+          <div ref={summary} className="ss-help ss-row">
+            <button
+              data-panel
+              className="ss-range"
+              title={tr("interval")}
+              aria-label={tr("interval")}
+              aria-expanded={panel === "interval"}
+              onClick={() => togglePanel("interval")}
+            >
+              {selection ? (
+                <>
+                  {clock(page + selection[0])} – {clock(page + selection[1])}
+                </>
+              ) : (
+                tr("selection") + "…"
+              )}
+            </button>
+            {panel === "interval" && (
+              <Interval
                 span={span}
-                cursor={cursor}
+                page={page}
                 view={view}
                 selection={selection}
-                mode={mode}
-                floor={floor}
-                maxHz={hz}
-                windowMs={ms}
-                register={register}
-                toggleSound={(solo) => toggleSound(i, solo)}
-                remove={() => remove(i)}
-                change={(channel) => {
-                  stop();
-                  setTracks(tracks.map((v) => (v === t ? { ...v, channel } : v)));
+                pick={(t, r) => {
+                  setZoom(null);
+                  pick(t, r);
                 }}
-                duplicate={() => duplicate(t)}
-                pick={(time, range) => {
-                  if (t.channels > 1) choose(t.group);
-                  pick(time, range);
-                }}
+                close={() => setPanel("")}
               />
+            )}
+            {selection && (
+              <>
+                <button title={tr("clear")} aria-label={tr("clear")} onClick={() => pick(cursor, null)}>
+                  ×
+                </button>
+                <span className="ss-duration">
+                  {((selection[1] - selection[0]) * 1000).toFixed(2)} ms
+                </span>
+              </>
+            )}
+            {file ? (
+              <Comparison
+                files={arrays}
+                file={file}
+                choose={choose}
+                analysis={analysis}
+                expanded={panel === "analysis"}
+                expand={(open) => setPanel(open ? "analysis" : "")}
+              />
+            ) : (
+              <span className="ss-fill ss-note">{selection ? tr("selectionLevels") : tr("help")}</span>
+            )}
+          </div>
+          <div className="ss-timeline">
+            <span>
+              {tr("enabled")}　{enabled} / {tracks.length}
+            </span>
+            <Timeline page={page} view={view} selection={selection} pick={pick} />
+            <div className="ss-side-head">
+              {file ? (
+                <button
+                  data-panel
+                  aria-expanded={panel === "analysis"}
+                  onClick={() => {
+                    summary.current?.scrollIntoView({ block: "nearest" });
+                    togglePanel("analysis");
+                  }}
+                >
+                  <span>
+                    {tr("reference")} CH {analysis.reference + 1}
+                  </span>
+                  <span>±{analysis.lagMs} ms</span>
+                  <span>
+                    {analysis.result ? +analysis.result.frequency.toFixed(1) : analysis.inputHz} Hz ▾
+                  </span>
+                </button>
+              ) : (
+                tr(selection ? "selectionLevels" : "viewLevels")
+              )}
+            </div>
+          </div>
+          {tracks.map((t, i) => {
+            return (
+              <Fragment key={t.id}>
+                {groups.size > 1 && groups.get(t.group)![0] === t && (
+                  <div className="ss-group ss-row">{fileHeader(t)}</div>
+                )}
+                <Strip
+                  compact={compact}
+                  scale={scale}
+                  row={file?.group === t.group ? analysis.readings[t.channel] : undefined}
+                  radius={analysis.radius}
+                  commonGain={commonGain}
+                  track={t}
+                  index={i}
+
+                  samples={samples}
+                  page={page}
+                  span={span}
+                  cursor={cursor}
+                  view={view}
+                  selection={selection}
+                  mode={mode}
+                  floor={floor}
+                  maxHz={hz}
+                  windowMs={ms}
+                  register={register}
+                  toggleSound={(solo) => toggleSound(i, solo)}
+                  remove={() => remove(i)}
+                  change={(channel) => {
+                    stop();
+                    setTracks(tracks.map((v) => (v === t ? { ...v, channel } : v)));
+                  }}
+                  duplicate={() => duplicate(t)}
+                  pick={(time, range) => {
+                    if (t.channels > 1) choose(t.group);
+                    pick(time, range);
+                  }}
+                />
+              </Fragment>
             );
           })}
+          <div className="ss-footer ss-row">
+            {mode !== "wave" && (
+              <>
+                −{floor} dB
+                <span className="ss-scale" style={{ background: gradient }} />0<span>{ms} ms</span>
+                <span className="ss-long">{hz ? hz / 1000 + " kHz" : tr("native")}</span>
+              </>
+            )}
+            <span className="ss-fill" />
+            {analysis.result && (
+              <span>
+                {analysis.result.count.toLocaleString()} {tr("samples")}
+              </span>
+            )}
+            <span className="ss-long">{tr("levelsNote")}</span>
+          </div>
         </>
       )}
     </div>

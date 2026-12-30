@@ -1,5 +1,5 @@
 export const css = `
-.scope-app{--line:#293443;--mint:#55e2c3;--muted:#98a9bb;display:block;position:relative;flex:1;min-width:0;min-height:0;height:100%;width:100%;overflow:auto;overscroll-behavior:contain;background:#0c1119;color:#e2e9f2;outline:none;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans CJK SC",sans-serif;color-scheme:dark;container-type:inline-size;padding:0 16px 18px;box-sizing:border-box;text-align:left;user-select:text}
+.scope-app{--line:#293443;--mint:#55e2c3;--muted:#98a9bb;display:block;position:relative;flex:1;min-width:0;min-height:0;height:100%;width:100%;overflow:auto;overscroll-behavior:contain;background:#10151d;color:#e2e9f2;outline:none;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans CJK SC",sans-serif;color-scheme:dark;container-type:inline-size;padding:0;box-sizing:border-box;text-align:left;user-select:text}
 .scope-app *{box-sizing:border-box}
 .scope-app .ss-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .scope-app .ss-fill{flex:1;min-width:0}
@@ -13,38 +13,15 @@ export const css = `
 .scope-app button.play{background:var(--mint);border-color:var(--mint);color:#0a2422;font-weight:700;padding:5px 14px}
 .scope-app button.play:hover:not(:disabled){background:#8df2d9}
 .scope-app .ss-brand{font-size:17px;letter-spacing:-.5px}
-.scope-app .ss-sub,.scope-app p{color:var(--muted)}
-.scope-app .ss-top{position:sticky;top:0;z-index:5;padding:14px 0 12px;background:#0c1119;border-bottom:1px solid var(--line)}
-.scope-app .ss-controls,.scope-app .pages{margin-top:12px}
-.scope-app .pages{color:var(--muted);font-size:12px}
-.scope-app .pages input{flex:1}
-.scope-app .timer,.scope-app .levels,.scope-app .ss-meta,.scope-app .ss-help,.scope-app .ss-grid,.scope-app .pages span{font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
-.scope-app .timer{color:var(--mint);font-size:17px;margin-left:5px}
-.scope-app small{color:var(--muted);font-size:11px}
-.scope-app .ss-tools{padding:14px 0 7px;color:var(--muted);font-size:11px}
-.scope-app .ss-scale{height:9px;width:64px;border-radius:3px}
-.scope-app .ss-help{font-size:11px;min-height:30px;color:var(--muted);margin:0 0 6px}
-.scope-app .ss-help b{color:var(--mint)}
-.scope-app .ss-strip,.scope-app .ss-browser{background:#131b26;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:0 0 13px}
-.scope-app .ss-strip.current{border-color:color-mix(in srgb,var(--track) 65%,transparent)}
-.scope-app .ss-head{padding:9px 10px;gap:6px}
-.scope-app .ss-head strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:95px;font-weight:600}
-.scope-app .ss-meta{color:var(--muted);font-size:11px}
-.scope-app .ss-label{display:inline-flex;gap:5px;align-items:center;font-weight:bold;color:var(--muted);background:transparent}
-.scope-app .current .ss-label{border-color:var(--track);color:#081b22;background:var(--track)}
-.scope-app .ss-bottom{font-size:11px;color:var(--muted);padding-right:12px}
-.scope-app .levels{font-size:11px;color:var(--muted);gap:18px;padding:7px 12px 8px 43px}
-.scope-app .levels b{color:#e1e9f0;font-weight:500}
-.scope-app .ss-state{text-align:center;color:var(--muted);padding:32px 10px}
-.scope-app .ss-grid{display:flex;padding-right:10px;user-select:none;line-height:1.1;background:#0a1019;color:#91a4ba;font-size:10px}
-.scope-app .axis{width:42px;padding-right:6px;text-align:right}
+.scope-app .ss-grid{display:flex;min-width:0;user-select:none;line-height:1.1;background:#0a1019;color:#91a4ba;font-size:10px}
+.scope-app .axis{width:38px;flex-shrink:0;padding-right:6px;text-align:right}
 .scope-app .axis div{display:flex;flex-direction:column;justify-content:space-between;padding:4px 0}
 .scope-app .ss-plot{position:relative;flex:1;min-width:0;overflow:hidden;cursor:crosshair;touch-action:none}
 .scope-app .ss-plot canvas{display:block;position:relative;width:100%;background:#090e18}
 .scope-app .ss-ruler{position:relative;overflow:hidden}
-.scope-app .ss-ruler span{position:absolute;top:5px;border-left:1px solid #435062;padding-left:3px}
+.scope-app .ss-ruler>span{position:absolute;top:7px;border-left:1px solid #435062;padding-left:3px}
 .scope-app :is(.ss-selection,.ss-hair,.ss-cursor,.ss-tip){position:absolute;top:0;pointer-events:none;bottom:0}
-.scope-app .ss-selection{background:#8fd4ff30;border-inline:1px solid #a2daff}
+.scope-app .ss-selection{background:#83adff20;border-inline:1px solid #a2daff}
 .scope-app .ss-cursor{width:1px;background:white;box-shadow:0 0 4px #06111d}
 .scope-app .ss-hair{width:1px;background:#ffffff72}
 .scope-app .ss-tip{background:#0c1221eb;color:white;padding:6px;border-radius:4px;font-size:11px;bottom:auto;white-space:nowrap}
@@ -60,26 +37,8 @@ export const css = `
 .scope-app .ss-list span:first-child{color:var(--mint)}
 .scope-app .ss-list span.ss-fill{text-overflow:ellipsis;overflow:hidden}
 .scope-app .ss-subtitle{font-size:12px;color:var(--muted)}
-.scope-app.ss-compact .ss-strip{margin-bottom:6px}
-.scope-app.ss-compact .ss-head{padding:3px 8px}
-.scope-app.ss-compact .ss-head :is(button,select){height:24px;padding-block:2px}
-.scope-app.ss-compact .axis div{padding-block:1px}
-.scope-app.ss-compact .ss-ruler span{top:3px}
-.scope-app.ss-compact .levels{padding-block:2px}
-.scope-app.ss-compact .ss-tools{padding-block:6px}
-.scope-app.ss-compact .ss-help{margin:0;min-height:22px}
-.scope-app .ss-compare{font-size:12px;color:#adbed0;background:#141f2d;border-radius:7px;margin-top:9px;padding:5px 9px}
-.scope-app .ss-summary{gap:12px}
-.scope-app .ss-summary :is(select,.ss-source){max-width:180px}
-.scope-app .ss-source{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.scope-app .ss-summary :is(.ss-first,.ss-max){display:flex;gap:6px;align-items:center;max-width:100%}
-.scope-app .ss-summary b{display:block;max-width:22ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px}
-.scope-app :is(.ss-first b,.ss-early){color:var(--mint)}
-.scope-app :is(.ss-max b,.ss-high){color:#ffca77}
-.scope-app .ss-report{max-height:min(36vh,350px);overflow:auto;padding:7px 3px 4px}
 .scope-app .ss-report label{white-space:nowrap}
 .scope-app .ss-report input[aria-invalid=true]{border-color:#ffa891}
-@media (max-height:620px){.scope-app .ss-top:has(.ss-report){position:static}}
 .scope-app .ss-report input{width:80px}
 .scope-app .ss-table{overflow:auto;margin:7px 0}
 .scope-app .ss-table table{width:100%;color:#dfeaf8;border-collapse:collapse;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -87,5 +46,151 @@ export const css = `
 .scope-app .ss-table th:first-child{text-align:left}
 .scope-app .ss-table thead{color:var(--muted);font-size:11px}
 .scope-app .ss-note{font-size:11px;color:var(--muted);line-height:1.65}
-@container (max-width:720px){.scope-app .ss-meta{order:5;flex-basis:100%}.scope-app .levels{gap:10px;padding-left:10px}.scope-app .ss-row{gap:5px}.scope-app .timer{font-size:14px}.scope-app .timer small,.scope-app .ss-sub{display:none}.scope-app :is(button,select){padding-inline:6px}.scope-app .ss-top{padding-top:8px}.scope-app .ss-scale{width:36px}.scope-app .ss-bottom{padding-bottom:4px;padding-left:8px}.scope-app .levels{padding:4px 0 0}.scope-app .ss-controls input[type=range]{width:50px}}
+.scope-app{--line:#303843;--muted:#a9b7c9;--panel:#161d27;--mono:ui-monospace,Menlo,"Liberation Mono",monospace;font-variant-numeric:tabular-nums}
+.scope-app:focus-visible .ss-top{box-shadow:inset 0 -2px #7096b4}
+.scope-app :is(.ss-top,.ss-tools,.ss-help,.ss-group,.pages,.ss-footer){position:relative;border-bottom:1px solid var(--line);padding:7px 15px}
+.scope-app .ss-top{position:sticky;top:0;z-index:8;background:#191f29;padding-block:11px}
+.scope-app .ss-controls{gap:10px}
+.scope-app .ss-brand{margin-right:12px}
+.scope-app .timer{font:18px var(--mono);letter-spacing:-.6px}
+.scope-app :is(.ss-meta,.ss-note,.ss-footer,.pages,small){color:var(--muted);font-size:12px}
+.scope-app .ss-top .pages{padding:7px 0 0;border:0}
+.scope-app .pages input[type=range]{flex:1}
+.scope-app .ss-browser{background:var(--panel);border-bottom:1px solid var(--line);padding:18px}
+.scope-app .ss-tools,.scope-app .ss-help{min-height:48px}
+.scope-app .ss-group{background:#202936}
+.scope-app .ss-file{display:flex;gap:15px;align-items:center;min-width:0;flex:1}
+.scope-app .ss-file strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scope-app .ss-meta{white-space:nowrap}
+.scope-app .ss-tools:has(.ss-file)>.ss-fill{display:none}
+.scope-app .ss-group .ss-file{justify-content:space-between}
+.scope-app .ss-tools:has(.ss-all) .ss-meta{display:none}
+.scope-app :is(.ss-views,.ss-zooms,.ss-settings-btn){display:flex;align-items:center;gap:4px}
+.scope-app .ss-views{gap:1px;background:#0d141e;border:1px solid #364254;padding:2px;border-radius:6px}
+.scope-app .ss-views button{height:25px;padding:2px 9px;color:var(--muted);background:none;border:none;border-radius:4px}
+.scope-app .ss-views button:is(:hover,[aria-pressed=true]){background:#364352;color:white}
+.scope-app .ss-scaling{border:0;background:#10151d}
+.scope-app .ss-help{scroll-margin-top:var(--transport,53px);background:#1a2230;font-size:12px}
+.scope-app .ss-range{background:#101722;color:#c6dbff;font-family:var(--mono)}
+.scope-app .ss-duration{color:var(--muted)}
+.scope-app .ss-compare{flex:1;min-width:0}
+.scope-app .ss-strip{scroll-margin-top:calc(var(--transport,53px) + 34px)}
+.scope-app :is(.ss-summary,.ss-results,.ss-first,.ss-max){display:flex;align-items:center;min-width:0;gap:8px}
+.scope-app .ss-results{flex:1;gap:20px;padding-left:8px;color:#d0ddee}
+.scope-app .ss-results span,.scope-app .ss-results b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scope-app .ss-summary b{font:600 14px Arial,sans-serif}
+.scope-app .ss-summary strong{font:13px var(--mono)}
+.scope-app .ss-summary select{max-width:145px}
+.scope-app :is(.ss-first b,.ss-first strong,.ss-early){color:var(--mint)}
+.scope-app :is(.ss-max b,.ss-max strong,.ss-high){color:#ffc477}
+.scope-app .warn{color:#ff968e}
+.scope-app :is(.ss-popup,.ss-play-options.open){background:#192330}
+.scope-app .ss-popup{position:absolute;top:calc(100% - 3px);right:12px;z-index:6;max-width:calc(100% - 24px);padding:14px;background:#192330;border:1px solid #425168;border-radius:9px;box-shadow:0 12px 30px #02050a90;max-height:min(60vh,520px);overflow:auto;overscroll-behavior:contain}
+.scope-app .ss-report{width:770px}
+.scope-app .ss-settings .ss-zooms{display:none}
+.scope-app .ss-settings{width:500px;gap:12px}
+.scope-app .ss-interval{left:12px;right:auto}
+.scope-app .ss-interval input{width:120px;margin-left:6px}
+.scope-app .ss-note{line-height:1.6}
+.scope-app :is(.ss-play-toggle,.ss-mini,.ss-small){display:none}
+.scope-app :is(.ss-timeline,.ss-strip){--left:110px;--side:276px;display:grid;grid-template-columns:var(--left) minmax(0,1fr) var(--side);background:var(--panel);border-bottom:1px solid var(--line)}
+.scope-app .ss-timeline{grid-template-columns:calc(var(--left) + 38px) minmax(0,1fr) var(--side);position:sticky;top:var(--transport,53px);z-index:3;height:32px;color:var(--muted);font-size:12px;background:#111720;align-items:center}
+.scope-app .ss-timeline>span{padding-left:14px}
+.scope-app .ss-side-head{padding:0 12px;text-align:center}
+.scope-app .ss-side-head button{width:100%;display:flex;justify-content:space-between;align-items:center;background:none;border:0;padding:0 4px;color:#bfcfe5}
+.scope-app .ss-ruler{height:100%;font:11px var(--mono);user-select:none;touch-action:none;cursor:crosshair}
+.scope-app .ss-bracket{height:100%;position:absolute;border-inline:1px solid #a7c2ff;border-top:2px solid #a7c2ff;background:#739cff2b;display:flex;align-items:center;justify-content:center;white-space:nowrap}
+.scope-app .ss-bracket b{color:#e5eeff;background:#273754;font-weight:normal;padding:4px}
+.scope-app .ss-bracket:before,.scope-app .ss-bracket:after{content:"";position:absolute;top:-2px;height:11px;width:6px;border-radius:1px;background:#bbd0fa;cursor:ew-resize}
+.scope-app .ss-bracket:before{left:-3px}
+.scope-app .ss-bracket:after{right:-3px}
+.scope-app .ss-strip{position:relative;min-height:140px}
+.scope-app .ss-strip:not(.current) .ss-label{color:#b4bfd2;background:#121a25}
+.scope-app .ss-readout .ss-read{white-space:nowrap}
+.scope-app .ss-head{display:flex;flex-direction:column;justify-content:center;padding-left:11px;gap:7px;min-width:0}
+.scope-app .ss-channel{height:28px}
+.scope-app .ss-channel :is(select,b){max-width:72px;flex:1;font-weight:bold;font-size:14px;border:0;background:#161d27;padding:0}
+.scope-app .ss-head .ss-row{flex-wrap:nowrap;gap:0;justify-content:space-between}
+.scope-app .ss-label{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}
+.scope-app .current .ss-label{background:#293b50;color:#e7f4ff;border-color:#455c75}
+.scope-app .ss-x{background:none;border-color:transparent;color:var(--muted);min-width:24px;width:26px;font-size:15px;padding:0}
+.scope-app .ss-tag{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:18px}
+.scope-app .ss-grid{align-items:center;font-family:var(--mono)}
+.scope-app .axis div{padding-block:2px}
+.scope-app .ss-state{align-self:center;grid-column:2/-1;text-align:center;overflow-wrap:anywhere}
+.scope-app .levels{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:6px;background:#18212d;padding:6px 14px;border-left:1px solid #324050;color:var(--muted);font-size:11px}
+.scope-app .ss-stats{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.scope-app .ss-stats b{color:white;font:13px var(--mono)}
+.scope-app .levels:not(.measured) .ss-rms{width:100%;font-size:13px;order:-1}
+.scope-app .levels:not(.measured) .ss-rms b{font-size:17px}
+.scope-app .measured .ss-stats :is(.ss-count,.ss-rms,.ss-full){display:none}
+.scope-app .measured .ss-stats b{font-size:11px}
+.scope-app .ss-readout{display:grid;gap:7px}
+.scope-app .ss-read{display:grid;grid-template-columns:auto 1fr auto;align-items:baseline;font-size:12px;gap:4px}
+.scope-app .ss-read b{justify-self:end;font:14px var(--mono);color:#e7ecf4;white-space:nowrap}
+.scope-app .ss-read b.ss-early{color:var(--mint)}
+.scope-app .ss-read b.ss-high{color:#ffc477}
+.scope-app .ss-read small{grid-column:3;text-align:right;min-width:82px;font:12px var(--mono)}
+.scope-app .ss-bar{position:relative;background:#324050;height:4px;border-radius:3px;margin-bottom:3px;color:#9cafd0}
+.scope-app .ss-bar i{position:absolute;left:0;height:4px;border-radius:3px;background:currentColor}
+.scope-app .ss-bar.zero:after{content:"";position:absolute;height:10px;width:1px;top:-3px;left:50%;background:#c7d4e8}
+.scope-app .ss-footer{min-height:34px;gap:12px;border:0}
+.scope-app .ss-scale{height:7px;width:70px;border-radius:2px}
+  .scope-app.ss-hide-side :is(.ss-strip,.ss-timeline){--side:0px}
+  .scope-app.ss-hide-side .ss-side-head,.scope-app.ss-hide-side .ss-tag,.scope-app.ss-hide-side .ss-readout{display:none}
+  .scope-app.ss-hide-side .ss-mini{display:block;font:12px var(--mono)}
+  .scope-app.ss-hide-side .levels{font-size:10px;position:absolute;bottom:0;left:0;padding:0 0 4px 10px;width:var(--left);background:none;border:0}
+  .scope-app.ss-hide-side .levels.measured .ss-peak,.scope-app.ss-hide-side .levels .ss-count,.scope-app.ss-hide-side .levels .ss-full{display:none}
+  .scope-app.ss-hide-side .ss-stats{gap:1px 4px}
+  .scope-app.ss-hide-side .levels:not(.measured) .ss-rms,.scope-app.ss-hide-side .levels .ss-stats b,.scope-app.ss-hide-side .levels:not(.measured) .ss-rms b{font-size:11px}
+  .scope-app.ss-hide-side .ss-head{justify-content:flex-start;padding-top:8px;gap:4px}
+@container (max-width:960px){
+  .scope-app :is(.ss-strip,.ss-timeline){--side:0px}
+  .scope-app .ss-side-head,.scope-app .ss-tag,.scope-app .ss-readout{display:none}
+  .scope-app .ss-mini{display:block;font:12px var(--mono)}
+  .scope-app .levels{font-size:10px;position:absolute;bottom:0;left:0;padding:0 0 4px 10px;width:var(--left);background:none;border:0}
+  .scope-app .levels.measured .ss-peak,.scope-app .levels .ss-count,.scope-app .levels .ss-full{display:none}
+  .scope-app .ss-stats{gap:1px 4px}
+  .scope-app .levels:not(.measured) .ss-rms,.scope-app .levels .ss-stats b,.scope-app .levels:not(.measured) .ss-rms b{font-size:11px}
+  .scope-app .ss-head{justify-content:flex-start;padding-top:8px;gap:4px}
+ .scope-app :is(.ss-side-choice,.ss-meta,.ss-long,.ss-play-options,.ss-duration,.ss-results strong,.ss-subtitle){display:none}
+ .scope-app :is(.ss-small,.ss-play-toggle){display:inline-block}
+ .scope-app .ss-files-info{width:100%}
+ .scope-app .ss-files-info .ss-file{flex-wrap:wrap;gap:5px}
+ .scope-app .ss-files-info .ss-meta{display:block}
+ .scope-app .ss-controls .ss-play-options.open{display:flex;position:absolute;top:100%;right:10px;z-index:9;padding:14px;border-radius:6px;box-shadow:0 8px 20px #0008}
+ .scope-app .ss-file{flex:1}
+ .scope-app .ss-tools>.ss-fill{display:none}
+ .scope-app .ss-results{gap:9px;padding:0}
+ .scope-app :is(.ss-max,.ss-first){gap:4px}
+ .scope-app .ss-summary select{max-width:100px}
+ .scope-app .ss-footer{gap:8px}
+}
+@container (max-width:720px){
+ .scope-app :is(.ss-brand,.timer small,.ss-zooms){display:none}
+ .scope-app :is(.ss-top,.ss-tools,.ss-group,.ss-help,.ss-footer){padding-inline:10px}
+ .scope-app .ss-row{gap:5px}
+ .scope-app :is(button,select){padding-inline:6px}
+ .scope-app .ss-views button{padding-inline:6px}
+ .scope-app .ss-help{font-size:11px}
+ .scope-app .ss-range{font-size:11px;padding-inline:4px}
+ .scope-app .ss-results{gap:6px}
+ .scope-app .ss-summary b{font-size:12px}
+ .scope-app .ss-help:has(.ss-summary select) .ss-compare{flex-basis:100%}
+ .scope-app .timer{font-size:15px}
+ .scope-app .ss-controls>svg{width:21px}
+ .scope-app .ss-tools:has(.ss-all) .ss-file{flex:1 0 110px}
+ .scope-app .ss-tools:has(.ss-all) .ss-views{order:2}
+ .scope-app .ss-tools:has(.ss-all) .ss-settings-btn{order:3}
+ .scope-app .ss-settings .ss-zooms{display:flex}
+ .scope-app .ss-note{font-size:11px}
+ .scope-app .ss-table :is(th,td){padding:4px}
+}
+@container (max-width:490px){
+ .scope-app .ss-controls>svg{display:none}
+ .scope-app .ss-results{gap:4px}
+ .scope-app .ss-summary{gap:3px}
+ .scope-app .ss-controls{gap:3px}
+ .scope-app .ss-help .ss-range{letter-spacing:-.7px}
+}
 `;

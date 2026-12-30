@@ -64,7 +64,7 @@ try {
         browser,
         multi ? array : noisy,
         locale,
-        multi ? 1250 : 943,
+        multi ? 800 : 850,
       );
       await page.locator(".levels").first().waitFor();
       const click = (text) => page.getByText(text, { exact: true }).first().click();
@@ -78,7 +78,7 @@ try {
         .locator(".levels")
         .nth(multi ? 3 : 1)
         .waitFor();
-      if (!multi) await click(en ? "Auto scale" : "自适应");
+
       const plot = await page.locator(".ss-plot").first().boundingBox();
       await page.mouse.move(plot.x + plot.width * 0.32, plot.y + 32);
       await page.mouse.down();
@@ -86,8 +86,7 @@ try {
       await page.mouse.up();
       await click(en ? "↻ Loop" : "↻ 循环");
       if (multi) {
-        await page.locator(".ss-summary button").click();
-        await page.locator(".ss-table tbody tr").nth(3).waitFor();
+        await page.locator(".ss-readout").nth(3).waitFor();
         assert.equal(await page.locator(".ss-first b").innerText(), "CH 3");
         assert.equal(await page.locator(".ss-max b").innerText(), "CH 2");
       }
@@ -96,11 +95,41 @@ try {
       const body = await page.locator("body").innerText();
       assert(!body.includes(dir));
       if (en) assert(!/\p{Script=Han}/u.test(body), body);
-      else assert(body.includes("语音分析"));
+      else assert(body.includes("播放"));
       assert.deepEqual(errors, []);
+      async function checkTracks() {
+        const bounds = await page
+          .locator(".ss-plot")
+          .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+        assert.equal(bounds.length, multi ? 4 : 2);
+        assert(
+          bounds.every(
+            (b) =>
+              b.x === bounds[0].x &&
+              b.width === bounds[0].width &&
+              b.bottom <= page.viewportSize().height,
+          ),
+        );
+        assert(await page.locator(".scope-app").evaluate((el) => el.scrollWidth <= el.clientWidth));
+      }
+      await checkTracks();
       await page.screenshot({
         path: "assets/" + (multi ? "channels" : "compare") + "-" + locale + ".png",
       });
+      if (multi) {
+        await page.setViewportSize({ width: 520, height: 800 });
+        await page.waitForTimeout(600);
+        await checkTracks();
+        if (process.env.NARROW_SCREENSHOTS)
+          await page.screenshot({
+            path: join(process.env.NARROW_SCREENSHOTS, "scope-520-" + locale + ".png"),
+          });
+        await page.getByLabel(en ? "Display settings" : "显示设置").click();
+        await page.locator(".ss-settings .ss-zooms button").last().click();
+        await page.locator(".ss-ruler>span").first().waitFor();
+        assert.equal(await page.locator(".ss-selection").count(), 4);
+        assert.deepEqual(errors, []);
+      }
       await page.close();
     }
   }
