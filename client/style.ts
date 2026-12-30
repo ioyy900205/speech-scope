@@ -23,7 +23,10 @@ export const css = `
 .scope-app :is(.ss-selection,.ss-hair,.ss-cursor,.ss-tip){position:absolute;top:0;pointer-events:none;bottom:0}
 .scope-app .ss-selection{background:#83adff20;border-inline:1px solid #a2daff}
 .scope-app .ss-cursor{width:1px;background:white;box-shadow:0 0 4px #06111d}
-.scope-app .ss-hair{width:1px;background:#ffffff72}
+.scope-app .ss-hair{left:var(--ss-hover,-4px);width:1px;background:#9ff9ff;box-shadow:0 0 3px #081421}
+.scope-app .ss-horizontal{position:absolute;pointer-events:none;left:0;right:0;height:1px;background:#e5f5ff88}
+.scope-app .ss-pan{padding:0 9px;display:flex;align-items:center;gap:7px}
+.scope-app .ss-pan input[type=range]{flex:1;min-width:0}
 .scope-app .ss-tip{background:#0c1221eb;color:white;padding:6px;border-radius:4px;font-size:11px;bottom:auto;white-space:nowrap}
 .scope-app .ss-error,.scope-app .warn{color:#ffa891}
 .scope-app .ss-error{background:#381e23;padding:9px 12px;border-radius:6px;margin:10px 0;word-break:break-word}

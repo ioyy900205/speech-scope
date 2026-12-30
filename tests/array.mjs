@@ -91,6 +91,90 @@ try {
   await check();
   assert.equal(await page.locator(".ss-readout").count(), 4);
   assert.equal(await page.locator(".ss-selection").count(), 4);
+  // Hover an off-centre point so a zoom centred on the playhead cannot pass.
+  const active = page.locator(".ss-plot").nth(1);
+  const bounds = await active.boundingBox();
+  const px = Math.round(bounds.x + bounds.width * 0.31);
+  const fraction = (px - bounds.x) / bounds.width;
+  const lines = page.locator(".ss-hair");
+  async function verifyLines(x, count) {
+    const positions = await lines.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x));
+    assert.equal(positions.length, count + 1);
+    assert(
+      positions.every((v) => Math.abs(v - x) < 1),
+      JSON.stringify(positions),
+    );
+  }
+  await page.mouse.move(px, bounds.y + 98);
+  await verifyLines(px, 4);
+  assert.equal(await page.locator(".ss-horizontal").count(), 1);
+  const hoverTime = async () => (await page.locator(".ss-tip").innerText()).split(" ")[0];
+  const anchor = await hoverTime();
+  const selected = await page.locator(".ss-range").innerText();
+  const sendWheel = (target, props) =>
+    target.evaluate(
+      (el, props) => {
+        const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, ...props });
+        el.dispatchEvent(event);
+        return event.defaultPrevented;
+      },
+      { clientX: px, ...props },
+    );
+  const pan = page.locator(".ss-pan input");
+  assert.equal(await sendWheel(active, { deltaY: -100 }), false);
+  assert.equal(await sendWheel(page.locator(".ss-tools"), { deltaY: -100, ctrlKey: true }), false);
+  assert.equal(await pan.count(), 0);
+  const wheel = async (modifier, delta, mode = 0) => {
+    assert.equal(await sendWheel(active, { [modifier]: true, deltaY: delta, deltaMode: mode }), true);
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    );
+  };
+  await wheel("ctrlKey", -100);
+  await pan.waitFor();
+  const extent = async () => pan.evaluate((el) => Number(el.max));
+  const firstZoom = await extent();
+  assert(firstZoom > 0);
+  assert(Math.abs(Number(await pan.inputValue()) - fraction * firstZoom) < 0.0001);
+  assert.equal(await hoverTime(), anchor);
+  assert.deepEqual(await active.boundingBox(), bounds);
+  await verifyLines(px, 4);
+  await wheel("metaKey", -3, 1);
+  assert((await extent()) > firstZoom);
+  assert.equal(await hoverTime(), anchor);
+  await wheel("metaKey", 3, 1);
+  assert(Math.abs((await extent()) - firstZoom) < 0.0001);
+  await wheel("ctrlKey", 100);
+  await pan.waitFor({ state: "detached" });
+  assert.equal(await page.locator(".ss-range").innerText(), selected);
+  // Safari/WebKit sends a sequence of cumulative gesture scales.
+  await active.evaluate((el, clientX) => {
+    for (const [type, scale] of [
+      ["gesturestart", 1],
+      ["gesturechange", 1.5],
+      ["gesturechange", 2],
+      ["gestureend", 2],
+    ]) {
+      const e = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { clientX, scale });
+      if (el.dispatchEvent(e)) throw new Error(type + " was not intercepted");
+    }
+  }, px);
+  await pan.waitFor();
+  assert(Math.abs((await extent()) - 1.5) < 0.002);
+  assert.equal(await hoverTime(), anchor);
+  await page.getByText("全段", { exact: true }).click();
+  await page.mouse.move(time.x + 155, time.y + 10);
+  await verifyLines(time.x + 155, 4);
+  await page.mouse.move(5, 5);
+  assert(
+    await lines.evaluateAll((els) =>
+      els.every(
+        (el) => el.getBoundingClientRect().right <= el.parentElement.getBoundingClientRect().left,
+      ),
+    ),
+  );
+  assert.equal(await page.locator(".ss-tip").count(), 0);
   await page.locator(".ss-summary button").click();
   assert.equal(await page.locator(".ss-table tbody tr").count(), 6);
   await page.locator(".ss-report select").first().selectOption("1");
@@ -135,6 +219,9 @@ try {
   await page.locator(".ss-list").waitFor();
   await page.getByLabel("服务器路径").fill(pair);
   await page.getByText("打开", { exact: true }).first().click();
+  await page.locator(".ss-plot").nth(5).waitFor();
+  await page.mouse.move(px, (await active.boundingBox()).y + 22);
+  await verifyLines(px, 6);
   const choose = page.getByLabel("分析文件");
   await choose.selectOption({ label: "pair.flac" });
   await page.locator(".ss-first b").waitFor();

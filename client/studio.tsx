@@ -1,3 +1,4 @@
+import { usePlotNavigation } from "./navigation";
 import { Timeline, Interval } from "./timeline";
 import { Comparison, useAnalysis, Readout, type Reading, type Measure } from "./comparison";
 import { useText } from "./i18n";
@@ -380,6 +381,7 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
   const duration = Math.max(0, ...tracks.map((t) => t.duration));
   const windowSec = Math.min(30, Math.floor(1536000 / Math.max(1, ...tracks.map((t) => t.rate))) || 1);
   const span = Math.max(0, Math.min(windowSec, duration - page));
+  const navigation = usePlotNavigation(span, setZoom);
   const view: Span = zoom ?? [0, span];
   const current = tracks[0];
   const enabled = tracks.filter((t) => t.audible).length;
@@ -651,6 +653,7 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
   );
   return (
     <div
+      ref={navigation}
       className={"scope-app" + (compact ? " ss-compact" : "") + (sidebar ? "" : " ss-hide-side")}
       tabIndex={0}
       onKeyDown={keyboard}
@@ -1093,20 +1096,6 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
             )}
             {zoomControls}
           </div>
-          {zoom && (
-            <div className="ss-row pages">
-              {tr("pan")}
-              <input
-                type="range"
-                min="0"
-                aria-label={tr("pan")}
-                max={Math.max(0, span - view[1] + view[0])}
-                step="any"
-                value={view[0]}
-                onChange={(e) => setZoom([+e.target.value, +e.target.value + view[1] - view[0]])}
-              />
-            </div>
-          )}
           <div ref={summary} className="ss-help ss-row">
             <button
               data-panel
@@ -1161,9 +1150,24 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
             )}
           </div>
           <div className="ss-timeline">
-            <span>
-              {tr("enabled")}　{enabled} / {tracks.length}
-            </span>
+            {zoom ? (
+              <div className="ss-pan">
+                {tr("pan")}
+                <input
+                  type="range"
+                  min="0"
+                  aria-label={tr("pan")}
+                  max={Math.max(0, span - view[1] + view[0])}
+                  step="any"
+                  value={view[0]}
+                  onChange={(e) => setZoom([+e.target.value, +e.target.value + view[1] - view[0]])}
+                />
+              </div>
+            ) : (
+              <span>
+                {tr("enabled")}　{enabled} / {tracks.length}
+              </span>
+            )}
             <Timeline page={page} view={view} selection={selection} pick={pick} />
             <div className="ss-side-head">
               {file ? (

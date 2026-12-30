@@ -159,10 +159,15 @@ export function Plot({
       if (x > left) c.putImageData(image, 0, 0, left, 0, x - left, sh);
       if (x < cols && (lo + ((hi - lo) * (x + 0.5)) / cols) * rate < data.length)
         id = requestAnimationFrame(draw);
+      else {
+        // Wheel zoom can finish drawing after the last pointer event. Refresh
+        // the hovered bin once the new spectrogram is available.
+        setHover((point) => (point && point.y >= wh ? { ...point } : point));
+      }
     }
     draw();
     return () => cancelAnimationFrame(id);
-  }, [width, data, rate, lo, hi, hzTop, floor, windowMs, sh, gain]);
+  }, [width, data, rate, lo, hi, hzTop, floor, windowMs, wh, sh, gain]);
   const at = (x: number) => lo + clamp(x / width, 0, 1) * (hi - lo);
   const pct = (t: number) => ((t - lo) / (hi - lo)) * 100 + "%";
   const limit = (10 ** (-gain / 20)).toPrecision(2).replace(/^0\./, ".");
@@ -216,6 +221,7 @@ export function Plot({
           drag.current = null;
         }}
         onPointerCancel={() => {
+          setHover(null);
           drag.current = null;
         }}
         onPointerLeave={() => setHover(null)}
@@ -229,9 +235,10 @@ export function Plot({
           />
         )}
         <div className="ss-cursor" style={{ left: pct(cursor) }} />
+        <div className="ss-hair" aria-hidden="true" />
         {hover && (
           <>
-            <div className="ss-hair" style={{ left: hover.x }} />
+            <div className="ss-horizontal" aria-hidden="true" style={{ top: hover.y }} />
             <div
               className="ss-tip"
               style={{
@@ -239,7 +246,7 @@ export function Plot({
                 top: hover.y > 46 ? hover.y - 33 : hover.y + 14,
               }}
             >
-              {clock(page + at(hover.x))}{" "}
+              {clock(page + at(hover.x), hi - lo < 0.1 ? 6 : 3)}{" "}
               {y >= 0 && y < sh
                 ? Math.round((1 - (y + 0.5) / sh) * hzTop) +
                   " Hz  " +

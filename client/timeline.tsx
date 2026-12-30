@@ -79,6 +79,7 @@ export function Timeline({ page, view: [lo, hi], selection, pick }: Region) {
           </span>
         );
       })}
+      <div className="ss-hair" aria-hidden="true" />
       {selection && (
         <div
           className="ss-bracket"
