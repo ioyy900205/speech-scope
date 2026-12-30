@@ -1,3 +1,6 @@
+import type { RpcInput } from "@getpaseo/plugin";
+import type { measureRpc } from "../shared/audio";
+import { measurement } from "./measurement";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { stat, readdir, realpath } from "node:fs/promises";
@@ -49,13 +52,13 @@ async function locate(input: string) {
     throw new AudioError("Choose a supported, non-empty audio file.", "请选择非空的音频文件。");
   return { path, dir: info.isDirectory(), stamp: [info.ino, info.size, info.mtimeMs].join("/") };
 }
-async function media(tool: "ffprobe" | "ffmpeg", params: string[]) {
+async function media(tool: "ffprobe" | "ffmpeg", params: string[], maxBuffer = 2 * 1024 * 1024) {
   try {
     const result = await execute(tool, params, {
       timeout: 20000,
       killSignal: "SIGKILL",
       encoding: "buffer",
-      maxBuffer: 2 * 1024 * 1024,
+      maxBuffer,
       env: { ...process.env, OPENBLAS_NUM_THREADS: "1" },
     });
     return result.stdout;
@@ -162,35 +165,83 @@ export async function samples(input: {
   start: number;
   count: number;
 }) {
-  const { path, dir, stamp } = await locate(input.path);
-  if (dir || stamp !== input.stamp)
-    throw new AudioError("The file has changed. Reopen it to continue.", "文件已更新，请重新打开。");
+  const info = await checked(input);
   // Averages use equal coefficients even for multichannel microphone arrays.
-  const info = await probeCached(path, input.raw, stamp);
   if (input.channel >= info.channels)
     throw new AudioError("The selected channel does not exist.", "所选通道不存在。");
   const filter =
     input.channel < 0
       ? "pan=mono|c0<" + Array.from({ length: info.channels }, (_, i) => "c" + i).join("+")
       : "pan=mono|c0=c" + input.channel;
-  // Decode a short preroll so a seek does not discard MP3 reservoir data or AAC overlap.
-  const seek = Math.max(0, Math.floor(input.start) - 2);
-  const skip = Math.round((input.start - seek) * info.rate);
-  const data = await media("ffmpeg", [
-    "-nostdin",
-    ...args(path, input.raw),
-    ...(seek ? ["-ss", String(seek)] : []),
-    "-i",
-    path,
-    "-map",
-    "0:a:0",
-    "-af",
-    filter + ",atrim=start_sample=" + skip + ":end_sample=" + (skip + input.count),
-    "-c:a",
-    "pcm_f32le",
-    "-f",
-    "f32le",
-    "pipe:1",
-  ]);
+  const data = await decode(info, input.start, input.count, filter);
   return new Uint8Array(data);
+}
+
+async function checked(input: { path: string; raw?: Raw; stamp: string }) {
+  const { path, dir, stamp } = await locate(input.path);
+  if (dir || stamp !== input.stamp)
+    throw new AudioError("The file has changed. Reopen it to continue.", "文件已更新，请重新打开。");
+  return probeCached(path, input.raw, stamp);
+}
+async function decode(info: AudioInfo, start: number, count: number, filter?: string) {
+  // Decode a short preroll so a seek does not discard MP3 reservoir data or AAC overlap.
+  const seek = Math.max(0, Math.floor(start) - 2);
+  const skip = Math.round((start - seek) * info.rate);
+  return media(
+    "ffmpeg",
+    [
+      "-nostdin",
+      ...args(info.path, info.raw),
+      ...(seek ? ["-ss", String(seek)] : []),
+      "-i",
+      info.path,
+      "-map",
+      "0:a:0",
+      "-af",
+      (filter ? filter + "," : "") + "atrim=start_sample=" + skip + ":end_sample=" + (skip + count),
+      "-c:a",
+      "pcm_f32le",
+      "-f",
+      "f32le",
+      "pipe:1",
+    ],
+    Math.max(2 * 1024 * 1024, count * 4 * (filter ? 1 : info.channels)),
+  );
+}
+
+export async function measure(input: RpcInput<typeof measureRpc>) {
+  const info = await checked(input);
+  const { rate, channels } = info;
+  if (input.reference >= channels || input.frequency >= rate / 2 || input.count > rate * 30 + 1)
+    throw new AudioError(
+      "Invalid reference, frequency or selection length.",
+      "参考通道、频率或选区长度无效。",
+    );
+  if (channels > 1024 || channels * Math.max(0.064, input.lagMs * 0.004) * rate > 3e6)
+    throw new AudioError(
+      "Too many channels for this window. Try a smaller delay range.",
+      "当前窗长下通道过多，请缩小时差搜索范围。",
+    );
+  const analysis = measurement(
+    rate,
+    channels,
+    input.reference,
+    input.lagMs,
+    input.frequency,
+    input.count,
+  );
+  // Preserve the input channel order. Bound each decode and carry overlap across chunks.
+  const block = Math.floor((4 * 1024 * 1024) / channels);
+  for (let index = 0; index < input.count; index += block) {
+    const count = Math.min(block, input.count - index);
+    const bytes = await decode(info, input.start + index / rate, count);
+    if (bytes.length % (4 * channels)) throw new AudioError("Incomplete audio frame.", "音频帧不完整。");
+    const x =
+      bytes.byteOffset % 4
+        ? new Float32Array(new Uint8Array(bytes).buffer)
+        : new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4);
+    analysis.push(x);
+    if (x.length < channels * count) break;
+  }
+  return analysis.result();
 }

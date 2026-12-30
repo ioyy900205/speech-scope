@@ -68,5 +68,24 @@ export const css = `
 .scope-app.ss-compact .levels{padding-block:2px}
 .scope-app.ss-compact .ss-tools{padding-block:6px}
 .scope-app.ss-compact .ss-help{margin:0;min-height:22px}
+.scope-app .ss-compare{font-size:12px;color:#adbed0;background:#141f2d;border-radius:7px;margin-top:9px;padding:5px 9px}
+.scope-app .ss-summary{gap:12px}
+.scope-app .ss-summary :is(select,.ss-source){max-width:180px}
+.scope-app .ss-source{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.scope-app .ss-summary :is(.ss-first,.ss-max){display:flex;gap:6px;align-items:center;max-width:100%}
+.scope-app .ss-summary b{display:block;max-width:22ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px}
+.scope-app :is(.ss-first b,.ss-early){color:var(--mint)}
+.scope-app :is(.ss-max b,.ss-high){color:#ffca77}
+.scope-app .ss-report{max-height:min(36vh,350px);overflow:auto;padding:7px 3px 4px}
+.scope-app .ss-report label{white-space:nowrap}
+.scope-app .ss-report input[aria-invalid=true]{border-color:#ffa891}
+@media (max-height:620px){.scope-app .ss-top:has(.ss-report){position:static}}
+.scope-app .ss-report input{width:80px}
+.scope-app .ss-table{overflow:auto;margin:7px 0}
+.scope-app .ss-table table{width:100%;color:#dfeaf8;border-collapse:collapse;text-align:right;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scope-app .ss-table :is(th,td){padding:4px 8px;border-bottom:1px solid #2a3a4b}
+.scope-app .ss-table th:first-child{text-align:left}
+.scope-app .ss-table thead{color:var(--muted);font-size:11px}
+.scope-app .ss-note{font-size:11px;color:var(--muted);line-height:1.65}
 @container (max-width:720px){.scope-app .ss-meta{order:5;flex-basis:100%}.scope-app .levels{gap:10px;padding-left:10px}.scope-app .ss-row{gap:5px}.scope-app .timer{font-size:14px}.scope-app .timer small,.scope-app .ss-sub{display:none}.scope-app :is(button,select){padding-inline:6px}.scope-app .ss-top{padding-top:8px}.scope-app .ss-scale{width:36px}.scope-app .ss-bottom{padding-bottom:4px;padding-left:8px}.scope-app .levels{padding:4px 0 0}.scope-app .ss-controls input[type=range]{width:50px}}
 `;

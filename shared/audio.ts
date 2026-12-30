@@ -52,3 +52,42 @@ export const samplesRpc = defineRpc({
   }),
   output: z.instanceof(Uint8Array),
 });
+
+const measurement = z.object({
+  count: z.number(),
+  frequency: z.number(),
+  maxLag: z.number(),
+  rows: z.array(
+    z.object({
+      energy: z.number(),
+      lead: z.number().nullable(),
+      phase: z.number().nullable(),
+      inverted: z.boolean(),
+      status: z.enum([
+        "reference",
+        "ok",
+        "silent",
+        "short",
+        "weak",
+        "ambiguous",
+        "boundary",
+        "narrow",
+        "noReference",
+      ]),
+    }),
+  ),
+});
+export type Measurement = z.infer<typeof measurement>;
+export const measureRpc = defineRpc({
+  name: "audio.measure",
+  permissions: "daemon.manage",
+  input: source.extend({
+    stamp: z.string(),
+    start: z.number().nonnegative(),
+    count: z.number().int().min(1).max(1536000),
+    reference: z.number().int().min(0).max(1023),
+    lagMs: z.number().min(0.1).max(50),
+    frequency: z.number().positive().max(384000),
+  }),
+  output: measurement,
+});

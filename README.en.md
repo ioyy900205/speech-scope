@@ -25,7 +25,16 @@ Once the plugin is running, open a recording in Explorer or search the workspace
 4. Choose **Fixed scale** to compare signal levels directly. **Auto scale** adjusts each track's display independently. **Original level** switches to peak matching for playback, targeting −6 dBFS per segment with at most 60 dB of gain. Lower your headphones first. Changing speed changes pitch.
 5. Files start together at zero. Model delay is not compensated. Segments last up to 30 seconds and shorten at high sample rates. Enter a start time in seconds to inspect a passage spanning a boundary.
 
-![Four channels of a synthetic test recording](assets/channels-en.png)
+## Compare arrival times and energy
+
+Drag across at least 0.1 s of clear speech in a multichannel recording. The summary shows the earliest channel and the one with the highest energy. Open **Channel details** to inspect the estimates. Drag on another recording or use the file selector to change the source. The host analyzes every original channel in that file, including muted and hidden channels, and returns statistics. Mixing, gain and display settings have no effect.
+
+- **Lead and lag** are relative to CH 1 by default. Positive means earlier. In the example, CH 3 leads by 8 samples at 16 kHz, or 0.50 ms. Coherence-weighted GCC-PHAT estimates broadband arrival from windowed cross-spectra. Change the reference or the search range (default ±5 ms) as needed. Short selections can reduce the effective range. Channels within half a sample of the earliest estimate tie.
+- **Phase** is the cross-spectrum angle relative to the reference at the nearest available FFT bin. The angle wraps at ±180°, so ordering angles at one frequency cannot establish broadband arrival order. Weak or incoherent bins show a dash. An inverted label indicates a negative correlation peak.
+- **Energy** sums squared samples over the selection. The largest RMS corresponds to the largest energy for equal lengths. Δ dB is relative to that maximum. Channels within 0.05 dB of the maximum tie. A large instantaneous peak alone does not establish which channel has the most energy.
+- **Uncertain estimates** can result from short, silent, narrowband or weakly correlated signals, competing peaks or a peak at the search limit. Only reliable pairs contribute to the ranking. Try one speaker and a clear reference. Reflections, microphone gain, noise and processing delays can complicate interpretation.
+
+![Synthetic array with CH 3 arriving first and CH 2 carrying the most energy](assets/channels-en.png)
 
 ## Measurements and access
 

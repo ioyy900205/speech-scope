@@ -1,0 +1,125 @@
+import { chromium } from "playwright-core";
+import { mountPanel } from "./panel.mjs";
+import { connect } from "./host.mjs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+const c = await connect();
+const browser = await chromium.launch({ executablePath: process.env.CHROME });
+const dir = await mkdtemp(join(tmpdir(), "scope-array-"));
+try {
+  const path = join(dir, "microphones.wav");
+  const args = [8, 16, 12, 4, 0, 20]
+    .map(
+      (delay, i) =>
+        "[s" + i + "]adelay=" + delay + "S,volume=" + [0.6, 0.9, 0.4, 0.7, 0.5, 1][i] + "[v" + i + "]",
+    )
+    .join(";");
+  const graph =
+    "[0:a]asplit=6[s0][s1][s2][s3][s4][s5];" +
+    args +
+    ";[v0][v1][v2][v3][v4][v5]join=inputs=6:channel_layout=5.1:map=0.0-FL|1.0-FR|2.0-FC|3.0-LFE|4.0-BL|5.0-BR";
+  execFileSync("ffmpeg", [
+    "-v",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "anoisesrc=sample_rate=16000:amplitude=0.4:color=pink:seed=42:d=3",
+    "-filter_complex",
+    graph,
+    path,
+  ]);
+  const rpc = (name, body) => c.invokePluginRpc("speech-scope", "audio." + name, body);
+  const { stamp } = await rpc("open", { path });
+  const params = { path, stamp, reference: 0, start: 0.4, count: 16000, lagMs: 5, frequency: 1000 };
+  const r = await rpc("measure", params);
+
+  assert.deepEqual(
+    r.rows.map((t) => Math.round(t.lead)),
+    [0, -8, -4, 4, 8, -12],
+  );
+  for (const [channel, row] of r.rows.entries()) {
+    const bytes = await rpc("samples", { path, stamp, channel, start: 0.4, count: 16000 });
+    const samples = new Float32Array(new Uint8Array(bytes).buffer);
+    assert.equal(
+      row.energy,
+      samples.reduce((sum, v) => sum + v * v, 0),
+    );
+  }
+  await assert.rejects(rpc("measure", { ...params, stamp: "wrong" }));
+  const { page, errors } = await mountPanel(c, browser, path, "zh-CN", 1000);
+  await page.locator(".levels").nth(3).waitFor();
+  const plot = await page.locator(".ss-plot").first().boundingBox();
+  await page.mouse.move(plot.x + plot.width * 0.2, plot.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(plot.x + plot.width * 0.6, plot.y + 40, { steps: 5 });
+  await page.mouse.up();
+  const check = async () => {
+    await page.locator(".ss-first b").waitFor();
+    assert.equal(await page.locator(".ss-first b").textContent(), "CH 5");
+    assert.equal(await page.locator(".ss-max b").textContent(), "CH 6");
+  };
+  await check();
+  await page.locator(".ss-summary button").click();
+  assert.equal(await page.locator(".ss-table tbody tr").count(), 6);
+  await page.locator(".ss-report select").first().selectOption("1");
+  await check();
+  const timing = await page.locator(".ss-table tbody tr").nth(4).locator("td").first().innerText();
+  assert(Math.abs(parseFloat(timing) - 1) < 0.01);
+  const hz = page.locator(".ss-report input");
+  await hz.fill("");
+  assert.equal(await hz.inputValue(), "");
+  await hz.fill("8000");
+  assert.equal(await hz.getAttribute("aria-invalid"), "true");
+  assert.equal(await page.locator(".ss-first").count(), 0);
+  await hz.fill("500");
+  await check();
+  assert.match(await page.locator(".ss-table tbody tr").nth(3).innerText(), /13[45]\.\d°/);
+  await page
+    .getByRole("switch")
+    .first()
+    .click({ modifiers: ["Shift"] });
+  await check();
+  await page.setViewportSize({ width: 460, height: 860 });
+  await page.waitForTimeout(300);
+  assert(await page.locator(".scope-app").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.evaluate(() => window.getSelection().removeAllRanges());
+  if (process.env.ARRAY_SCREENSHOT) await page.screenshot({ path: process.env.ARRAY_SCREENSHOT });
+  // A second recording has two identical channels and a different rate.
+  await page.setViewportSize({ width: 1140, height: 1000 });
+  const pair = join(dir, "pair.flac");
+  execFileSync("ffmpeg", [
+    "-v",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "anoisesrc=sample_rate=44100:seed=923:d=3",
+    "-af",
+    "pan=stereo|c0=c0|c1=c0",
+    pair,
+  ]);
+  await page.getByText("＋ 添加音轨", { exact: true }).click();
+  await page.locator(".ss-list").waitFor();
+  await page.getByLabel("服务器路径").fill(pair);
+  await page.getByText("打开", { exact: true }).first().click();
+  const choose = page.getByLabel("分析文件");
+  await choose.selectOption({ label: "pair.flac" });
+  await page.locator(".ss-first b").waitFor();
+  assert.equal(await page.locator(".ss-first b").textContent(), "CH 1 / CH 2");
+  assert.equal(await page.locator(".ss-max b").textContent(), "CH 1 / CH 2");
+  assert.equal(await page.locator(".ss-table tbody tr").count(), 2);
+  await choose.selectOption({ label: "microphones.wav" });
+  await check();
+  await page.getByText("清除", { exact: true }).click();
+  assert.equal(await page.locator(".ss-first").count(), 0);
+  assert.deepEqual(errors, []);
+  console.log("All-channel analysis passed");
+} finally {
+  await c.close();
+  await browser.close();
+  await rm(dir, { recursive: true, force: true });
+}

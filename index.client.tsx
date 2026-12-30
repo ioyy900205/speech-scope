@@ -8,7 +8,7 @@ import {
   type PluginFilePanelProps,
 } from "@getpaseo/plugin/client";
 import { useEffect, useState } from "react";
-import { extensions, openRpc, samplesRpc } from "./shared/audio";
+import { extensions, openRpc, samplesRpc, measureRpc } from "./shared/audio";
 import { Studio } from "./client/studio";
 
 function Panel(props: PluginWorkspacePanelProps | PluginFilePanelProps) {
@@ -19,7 +19,8 @@ function Panel(props: PluginWorkspacePanelProps | PluginFilePanelProps) {
   const { locale } = useTranslation(messages);
   const language = locale.startsWith("zh") ? "zh" : "en";
   const open = useRpc(openRpc),
-    samples = useRpc(samplesRpc);
+    samples = useRpc(samplesRpc),
+    measure = useRpc(measureRpc);
   if (typeof document === "undefined" || !root) return null;
   return (
     <Studio
@@ -27,6 +28,7 @@ function Panel(props: PluginWorkspacePanelProps | PluginFilePanelProps) {
       root={root}
       initial={file?.path}
       open={(input) => open({ ...input, language })}
+      measure={(input) => measure({ ...input, language })}
       samples={(input) => samples({ ...input, language })}
     />
   );

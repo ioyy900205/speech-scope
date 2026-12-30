@@ -2,6 +2,8 @@ Speech Scope lets you listen to the same moment in a noisy recording, an enhance
 
 Each file opens with up to four channels visible and enabled. Expand the first track to show all channels. Enabled tracks play together with equal weights. Use a shared level scale to compare amplitudes, or scale each display independently to inspect quiet sounds. Peak and RMS readings always use the original samples.
 
+Drag to select speech in a multichannel file to see which channel arrives first and which has the most energy. Open **Channel details** for relative delay, phase at a chosen frequency and RMS. The host compares all original channels, including muted and hidden ones.
+
 ## Requirements and access
 
 Use Paseo 0.23.0 or later on desktop or web with a Linux or macOS daemon. The host needs `ffmpeg` and `ffprobe` on its PATH. No additional account, API key or port is needed. Native mobile views are unsupported.

@@ -17,8 +17,8 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node tests/audio.mjs",
-    "test:browser": "node tests/browser.mjs",
+    "test": "node tests/measurement.mjs && node tests/audio.mjs",
+    "test:browser": "node tests/array.mjs && node tests/browser.mjs",
     "screenshots": "node tests/screenshots.mjs"
   },
   "devDependencies": {

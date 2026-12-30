@@ -1,3 +1,4 @@
+import { fft } from "../shared/fft";
 export const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 export const db = (x: number) => 20 * Math.log10(Math.abs(x));
 export function stats(x: Float32Array, start: number, end: number) {
@@ -23,38 +24,14 @@ export function stats(x: Float32Array, start: number, end: number) {
 export function analyzer(rate: number, ms: number) {
   const length = Math.round((ms * rate) / 1000);
   const n = 2 ** Math.ceil(Math.log2(length));
-  const re = new Float64Array(n),
-    im = new Float64Array(n),
-    rev = new Uint32Array(n);
-  const cos = new Float64Array(n / 2),
-    sin = new Float64Array(n / 2);
+  const { re, im, rev, run } = fft(n);
   const hann = Float64Array.from({ length }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / length));
-  for (let i = 1; i < n; i++) rev[i] = (rev[i >> 1] >> 1) + (i % 2) * (n / 2);
-  for (let i = 0; i < n / 2; i++) {
-    sin[i] = Math.sin((-2 * Math.PI * i) / n);
-    cos[i] = Math.cos((2 * Math.PI * i) / n);
-  }
   function frame(x: Float32Array, center: number) {
     const offset = Math.round(center) - Math.floor(length / 2);
     re.fill(0);
     im.fill(0);
     for (let i = 0; i < length; i++) re[rev[i]] = (x[offset + i] || 0) * hann[i];
-    for (let half = 1; half < n; half *= 2) {
-      const step = n / (2 * half);
-      for (let base = 0; base < n; base += 2 * half)
-        for (let j = 0; j < half; j++) {
-          const i = base + j,
-            k = i + half,
-            c = cos[j * step],
-            s = sin[j * step];
-          const a = re[k] * c - im[k] * s,
-            b = re[k] * s + im[k] * c;
-          re[k] = re[i] - a;
-          im[k] = im[i] - b;
-          re[i] += a;
-          im[i] += b;
-        }
-    }
+    run();
     // One-sided squared amplitude, corrected for Hann coherent gain.
     const scale = (4 / length) ** 2;
     for (let i = 0; i <= n / 2; i++)

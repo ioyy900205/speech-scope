@@ -1,12 +1,12 @@
 import { connect } from "./host.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { transformSync } from "esbuild";
-const code = transformSync(readFileSync("client/dsp.ts", "utf8"), { loader: "ts", format: "esm" }).code;
+import { buildSync } from "esbuild";
+const code = buildSync({ entryPoints: ["client/dsp.ts"], bundle: true, write: false, format: "esm" })
+  .outputFiles[0].text;
 const { analyzer, stats, peakGain } = await import(
   "data:text/javascript;base64," + Buffer.from(code).toString("base64")
 );
@@ -62,6 +62,22 @@ try {
     assert(Math.abs(freq - (500 + 250 * (channels - 1))) < 32);
     const { rms } = stats(x, 0, x.length);
     assert(Math.abs(rms + 9.031) < 1, ext + " " + rms);
+    if (channels > 1) {
+      const m = await rpc("measure", {
+        path,
+        raw,
+        stamp: info.stamp,
+        start: input.start,
+        count: input.count,
+        reference: 0,
+        frequency: 1000,
+        lagMs: 5,
+      });
+      assert.equal(m.count, x.length);
+      assert.equal(m.rows.length, channels);
+      const expected = x.reduce((s, v) => s + v * v, 0);
+      assert(Math.abs(m.rows.at(-1).energy / expected - 1) < 1e-5, ext);
+    }
     if (ext === "wav") {
       const onBin = Math.abs(freq - (500 + 250 * (channels - 1))) < 0.01;
       assert(Math.abs(10 * Math.log10(Math.max(...power)) + 6.021) < (onBin ? 0.02 : 1.45));

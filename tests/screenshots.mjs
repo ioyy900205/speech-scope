@@ -52,10 +52,8 @@ try {
   ff(
     "-i",
     reference,
-    "-i",
-    noisy,
     "-filter_complex",
-    "[0:a]asplit=3[a][b][c];[b]lowpass=f=1800:p=2[lp];[c]highpass=f=1100:p=2[hp];[a][1:a][lp][hp]join=inputs=4:channel_layout=quad:map=0.0-FL|1.0-FR|2.0-BL|3.0-BR",
+    "[0:a]asplit=4[a][b][c][d];[a]adelay=8S,volume=0.6[x];[b]adelay=15S,volume=1.5[y];[c]volume=.8[z];[d]adelay=5S,volume=.45[w];[x][y][z][w]join=inputs=4:channel_layout=quad:map=0.0-FL|1.0-FR|2.0-BL|3.0-BR",
     array,
   );
   for (const locale of ["en", "zh-CN"]) {
@@ -66,7 +64,7 @@ try {
         browser,
         multi ? array : noisy,
         locale,
-        multi ? 965 : 943,
+        multi ? 1250 : 943,
       );
       await page.locator(".levels").first().waitFor();
       const click = (text) => page.getByText(text, { exact: true }).first().click();
@@ -87,6 +85,12 @@ try {
       await page.mouse.move(plot.x + plot.width * 0.49, plot.y + 32, { steps: 6 });
       await page.mouse.up();
       await click(en ? "↻ Loop" : "↻ 循环");
+      if (multi) {
+        await page.locator(".ss-summary button").click();
+        await page.locator(".ss-table tbody tr").nth(3).waitFor();
+        assert.equal(await page.locator(".ss-first b").innerText(), "CH 3");
+        assert.equal(await page.locator(".ss-max b").innerText(), "CH 2");
+      }
       await page.mouse.move(0, 0);
       await page.waitForTimeout(850);
       const body = await page.locator("body").innerText();

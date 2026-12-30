@@ -1,3 +1,4 @@
+import { Comparison, type Measure } from "./comparison";
 import { useText } from "./i18n";
 import { useEffect, useRef, useState, useMemo } from "react";
 import type { RpcInput } from "@getpaseo/plugin";
@@ -17,6 +18,7 @@ import { Plot, type Span } from "./plot";
 import { css } from "./style";
 
 type Props = {
+  measure: Measure;
   root: string;
   initial?: string;
   open: (i: RpcInput<typeof openRpc>) => Promise<AudioInfo | Listing>;
@@ -260,8 +262,9 @@ function Strip(p: StripProps) {
   );
 }
 
-export function Studio({ root, initial, open, samples }: Props) {
+export function Studio({ root, initial, open, samples, measure }: Props) {
   const tr = useText();
+  const [target, choose] = useState<number>();
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loaded, bumpLoaded] = useState(0);
   const [browser, show] = useState(!initial),
@@ -390,6 +393,8 @@ export function Studio({ root, initial, open, samples }: Props) {
     }
     return map;
   }, [tracks]);
+  const arrays = Array.from(groups.values(), (g) => g[0]).filter((t) => t.channels > 1);
+  const file = arrays.find((t) => t.group === target) ?? arrays[0];
   function replaceGroup(t: Track, group: Track[]) {
     const before = tracks.findIndex((v) => v.group === t.group);
     const after = before + groups.get(t.group)!.length;
@@ -672,6 +677,16 @@ export function Studio({ root, initial, open, samples }: Props) {
                 </button>
               </div>
             )}
+            {file && (
+              <Comparison
+                files={arrays}
+                file={file}
+                choose={choose}
+                page={page}
+                selection={selection}
+                measure={measure}
+              />
+            )}
           </>
         )}
       </div>
@@ -922,7 +937,10 @@ export function Studio({ root, initial, open, samples }: Props) {
                   setTracks(tracks.map((v) => (v === t ? { ...v, channel } : v)));
                 }}
                 duplicate={() => duplicate(t)}
-                pick={pick}
+                pick={(time, range) => {
+                  if (t.channels > 1) choose(t.group);
+                  pick(time, range);
+                }}
               />
             );
           })}
