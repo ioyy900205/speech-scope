@@ -1,0 +1,6 @@
+{
+  "id": "speech-scope",
+  "name": "Speech Scope · 语音分析",
+  "description": "查看服务器上的多通道波形、频谱和电平，按同一时间轴对比试听实验结果。",
+  "requirements": { "paseo": ">=0.23.0" }
+}
