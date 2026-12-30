@@ -98,7 +98,62 @@ function FileName({ track: t }: { track: Track }) {
     </div>
   );
 }
+function DisplayProgress({
+  tracks,
+  samples,
+  drawn,
+}: {
+  tracks: Track[];
+  samples: Map<number, AudioState>;
+  drawn: Map<number, number>;
+}) {
+  const tr = useText();
+  let count = 0,
+    loaded = 0,
+    rendered = 0,
+    complete = 0,
+    failed = 0;
+  for (const { id } of tracks) {
+    const state = samples.get(id);
+    if (state?.data?.length === 0) continue;
+    count++;
+    if (state?.error) failed++;
+    loaded += state?.progress ?? (state?.data ? 1 : 0);
+    const fraction = state?.data ? (drawn.get(id) ?? 0) : 0;
+    rendered += fraction;
+    if (fraction === 1) complete++;
+  }
+  if (!count) return <div className="ss-progress">{tr("ended")}</div>;
+  const meter = (label: string, value: number) => {
+    const pct = Math.floor((value * 100) / count);
+    return (
+      <div className="ss-meter" role="progressbar" aria-label={label} aria-valuenow={pct}>
+        {label}
+        <b>{pct}%</b>
+        <span>
+          <i style={{ width: pct + "%" }} />
+        </span>
+      </div>
+    );
+  };
+  return (
+    <div className="ss-progress" data-complete={complete === count}>
+      {meter(tr("segmentProgress"), loaded)}
+      {meter(tr("viewProgress"), rendered)}
+      <span className={failed ? "warn" : "ss-completion"}>
+        {failed
+          ? tr("loadFailed")
+          : complete === count
+            ? "✓ " + tr("viewComplete")
+            : tr("tracksComplete")}{" "}
+        {failed || complete}/{count}
+      </span>
+    </div>
+  );
+}
+
 type StripProps = {
+  onDraw: (fraction: number) => void;
   compact: boolean;
   scale: string;
   commonGain: number;
@@ -132,9 +187,6 @@ function Strip(p: StripProps) {
   const state = useAudio(t, p.page, p.span, p.source, p.selection, p.view, p.windowMs),
     x = state?.data;
   const gain = p.scale === "joint" ? p.commonGain : p.scale === "auto" ? gainFor(state) : 0;
-  const preview = ready(state, t.rate, p.view, Math.ceil((t.rate * p.windowMs) / 2000) + 1)
-    ? undefined
-    : state?.preview;
   const complete = ready(state, t.rate, p.selection ?? p.view);
   const progress = Math.floor(100 * (state?.progress ?? 0));
 
@@ -228,14 +280,14 @@ function Strip(p: StripProps) {
           </>
         )}
       </div>
-      {x?.length ? (
+      {state && x?.length ? (
         <>
           <Plot
             compact={p.compact}
             gain={gain}
             data={x}
-            preview={preview}
-            progress={progress}
+            state={state}
+            onDraw={p.onDraw}
             rate={t.rate}
             page={p.page}
             view={p.view}
@@ -288,6 +340,7 @@ export function Studio({ root, initial, open, source, measure }: Props) {
   const tr = useText();
   const [target, choose] = useState<number>();
   const [tracks, setTracks] = useState<Track[]>([]);
+  const [drawn, setDrawn] = useState(() => new Map<number, number>());
   const [loaded, bumpLoaded] = useState(0);
   const [browser, show] = useState(!initial),
     [folder, setFolder] = useState<Listing>(),
@@ -764,6 +817,7 @@ export function Studio({ root, initial, open, source, measure }: Props) {
         </div>
         {current && (
           <>
+            <DisplayProgress tracks={tracks} samples={samplesById.current} drawn={drawn} />
             {duration > windowSec && (
               <div className="ss-row pages">
                 <button disabled={!page} onClick={() => go(Math.max(0, page - windowSec))}>
@@ -1194,6 +1248,15 @@ export function Studio({ root, initial, open, source, measure }: Props) {
                   maxHz={hz}
                   windowMs={ms}
                   register={register}
+                  onDraw={(fraction) =>
+                    setDrawn((previous) => {
+                      if ((previous.get(t.id) ?? 0) === fraction) return previous;
+                      const next = new Map(previous);
+                      if (fraction) next.set(t.id, fraction);
+                      else next.delete(t.id);
+                      return next;
+                    })
+                  }
                   toggleSound={(solo) => toggleSound(i, solo)}
                   remove={() => remove(i)}
                   change={(channel) => {

@@ -11,7 +11,8 @@ const c = await connect();
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const dir = await mkdtemp(join(tmpdir(), "scope-progress-"));
 const first = Promise.withResolvers(),
-  background = Promise.withResolvers();
+  background = Promise.withResolvers(),
+  second = Promise.withResolvers();
 try {
   const path = join(dir, "progress.wav");
   execFileSync("ffmpeg", [
@@ -32,7 +33,10 @@ try {
       if (method === "audio.chunk") {
         offsets[input.channel].push(input.offset);
         if (input.offset === 0) await first.promise;
-        else if (input.offset !== 288000) await background.promise;
+        else if (input.offset !== 288000) {
+          await background.promise;
+          if (input.channel === 1) await second.promise;
+        }
       }
       return c.invokePluginRpc(id, method, input);
     },
@@ -41,7 +45,26 @@ try {
   const click = (text) => page.getByText(text, { exact: true }).first().click();
   const badge = page.locator(".ss-preview");
   const levels = page.locator(".levels");
+  const progress = async (loaded, displayed, done) => {
+    await page.waitForFunction(
+      ([loaded, displayed, done]) => {
+        const bar = document.querySelector(".ss-progress");
+        if (!bar) return false;
+        const meters = [...bar.querySelectorAll('[role="progressbar"]')].map((el) =>
+          Number(el.getAttribute("aria-valuenow")),
+        );
+        return (
+          meters[0] === loaded &&
+          meters[1] === displayed &&
+          bar.innerText.includes(done + "/2") &&
+          (bar.dataset.complete === "true") === (done === 2)
+        );
+      },
+      [loaded, displayed, done],
+    );
+  };
   await badge.nth(1).waitFor();
+  await progress(0, 0, 0);
   assert.equal(await levels.count(), 0);
   await page
     .locator(".ss-plot")
@@ -71,7 +94,24 @@ try {
   assert.equal(await badge.count(), 2);
   assert.equal(await page.locator(".ss-peak b").first().innerText(), "-6.0");
   await click("Ⅱ 暂停");
+  // Two blocks out of five have arrived. A few columns next to missing
+  // samples must wait for the rest of their FFT windows.
+  await progress(40, 39, 0);
+  assert.equal(await page.locator(".ss-coverage i").count(), 4);
+  const plot = page.locator(".ss-plot").first();
+  const box = await plot.boundingBox();
+  for (const [time, preview] of [
+    [4, false],
+    [10, true],
+    [19, false],
+    [27, true],
+  ]) {
+    await plot.hover({ position: { x: (box.width * time) / 30, y: 32 } });
+    assert.equal((await page.locator(".ss-tip").innerText()).includes("预览"), preview);
+  }
   await click("放大选区");
+  await progress(40, 100, 2);
+  assert.match(await page.locator(".ss-completion").innerText(), /已完整显示/);
   await badge.first().waitFor({ state: "detached" });
   await page
     .locator(".ss-plot")
@@ -80,15 +120,33 @@ try {
   assert.doesNotMatch(await page.locator(".ss-tip").innerText(), /预览/);
   await click("全段");
   await badge.nth(1).waitFor();
+  await progress(40, 39, 0);
   background.resolve();
+  await progress(70, 69, 1);
+  assert.equal(await badge.count(), 1);
+  second.resolve();
+  await progress(100, 100, 2);
   await badge.first().waitFor({ state: "detached" });
   assert(offsets.every((a) => a.length === 5));
+  // After the last block, incremental painting should match drawing from
+  // complete PCM, even when the selection was rendered ahead of its neighbours.
+  const snapshot = () =>
+    page.locator(".ss-plot canvas").evaluateAll((nodes) => nodes.map((node) => node.toDataURL()));
+  const incremental = await snapshot();
+  for (const mode of ["波形", "频谱", "双视图"]) {
+    await click(mode);
+    await progress(100, 100, 2);
+  }
+  const redrawn = await snapshot();
+  assert.equal(redrawn.length, 4);
+  for (let i = 0; i < 4; i++) assert(redrawn[i] === incremental[i], "Inconsistent canvas " + i);
   const before = transfers;
   const channel = page.locator(".ss-head select").first();
   await channel.selectOption("1");
   await page.waitForFunction(() => document.querySelector(".ss-peak b")?.innerText === "-12.0");
   await channel.selectOption("0");
   await page.waitForFunction(() => document.querySelector(".ss-peak b")?.innerText === "-6.0");
+  await progress(100, 100, 2);
   assert.equal(transfers, before);
   assert.deepEqual(errors, []);
   await page.close();
@@ -107,12 +165,33 @@ try {
     path,
   );
   await older.page.locator(".levels").nth(1).waitFor();
+  await older.page.locator('.ss-progress[data-complete="true"]').waitFor();
   assert.equal(fallback, 4);
   assert.deepEqual(older.errors, []);
-  console.log("Progressive loading, priority, playback, cache and fallback passed");
+  await older.page.close();
+
+  const broken = await mountPanel(
+    {
+      getPluginCatalog: link.getPluginCatalog,
+      invokePluginRpc: async (id, name, input) => {
+        if (name === "audio.chunk" && input.channel === 1) throw new Error("Transfer interrupted");
+        return c.invokePluginRpc(id, name, input);
+      },
+    },
+    browser,
+    path,
+    "en",
+  );
+  await broken.page.locator(".ss-progress .warn").waitFor();
+  await broken.page.locator('.ss-meter[aria-label="Full detail"][aria-valuenow="50"]').waitFor();
+  assert.match(await broken.page.locator(".ss-progress").innerText(), /Failed 1\/2/);
+  assert.equal(await broken.page.locator(".ss-progress").getAttribute("data-complete"), "false");
+  assert.deepEqual(broken.errors, []);
+  console.log("Progressive display, priority, playback, cache, fallback and failures passed");
 } finally {
   first.resolve();
   background.resolve();
+  second.resolve();
   await browser.close();
   await c.close();
   await rm(dir, { recursive: true, force: true });

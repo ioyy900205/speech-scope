@@ -1,6 +1,11 @@
 import { defineTranslations, useTranslation } from "@getpaseo/plugin/client";
 const en = {
   loadingInfo: "Reading audio metadata…",
+  segmentProgress: "Segment loaded",
+  viewProgress: "Full detail",
+  viewComplete: "View complete",
+  tracksComplete: "Tracks ready",
+  loadFailed: "Failed",
   preview: "Preview",
   buffering: "Cancel play",
   details: "Details",
@@ -138,6 +143,11 @@ const en = {
 };
 const zh: Record<keyof typeof en, string> = {
   loadingInfo: "正在读取音频信息…",
+  segmentProgress: "整段加载",
+  viewProgress: "视区高清",
+  viewComplete: "已完整显示",
+  tracksComplete: "已完成音轨",
+  loadFailed: "加载失败",
   preview: "预览",
   buffering: "取消待播",
   details: "详情",

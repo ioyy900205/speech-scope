@@ -27,7 +27,13 @@ Once the plugin is running, open a recording in Explorer or search the workspace
 
 ## Preview and sample accuracy
 
-Segments over 48,000 samples per track show a low-resolution waveform and spectrogram first. The **Preview** percentage tracks the original samples received for that track. Drag to select or zoom immediately. The selection loads first, followed by the visible interval. When enough samples arrive, the badge disappears and the spectrogram redraws using the current window length. Short segments load directly.
+Segments over 48,000 samples per track show a low-resolution waveform and spectrogram first. Drag to select or zoom immediately. The selection loads first, followed by the visible interval. Short segments load directly.
+
+The two progress indicators at the top average the displayed tracks, including muted tracks. Tracks that ended before this segment are excluded.
+
+- **Segment loaded** shows how much of the current segment has arrived as decoded samples.
+- **Full detail** shows how much of the visible interval has been drawn from those samples. A mint line beneath each plot marks the completed regions. The rest stays in preview until enough samples arrive, including neighbouring samples for each spectral window.
+- **View complete 4/4** means all four tracks have finished drawing in the current view. A zoomed interval may reach 100% while the rest of the segment is still loading. Zooming or changing display settings updates the drawing progress.
 
 Playback, level readings, numeric hover values and channel analysis use decoded samples. Pressing Play early queues playback until all enabled tracks have the selection, or the entire segment if nothing is selected. Press **Cancel play** to cancel pending playback while loading continues.
 

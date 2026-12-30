@@ -54,6 +54,15 @@ export const css = `
 .scope-app :is(.ss-top,.ss-tools,.ss-help,.ss-group,.pages,.ss-footer){position:relative;border-bottom:1px solid var(--line);padding:7px 15px}
 .scope-app .ss-top{position:sticky;top:0;z-index:8;background:#191f29;padding-block:11px}
 .scope-app .ss-controls{gap:10px}
+.scope-app .ss-progress{display:flex;gap:22px;align-items:center;margin:8px 0 -4px;color:var(--muted);font-size:12px;white-space:nowrap}
+.scope-app .ss-meter{display:flex;align-items:center;gap:8px;flex:1;min-width:0;color:#a7cfff}
+.scope-app .ss-meter:nth-child(2){color:var(--mint)}
+.scope-app .ss-meter b{font:12px var(--mono);width:4ch;text-align:right}
+.scope-app .ss-meter span{flex:1;height:4px;border-radius:3px;overflow:hidden;background:#344252}
+.scope-app .ss-meter i,.scope-app .ss-coverage i{display:block;background:currentColor;height:100%}
+.scope-app .ss-progress[data-complete=true] .ss-completion{color:var(--mint)}
+.scope-app .ss-coverage{position:absolute;bottom:0;inset-inline:0;height:3px;pointer-events:none;background:#344252;color:var(--mint)}
+.scope-app .ss-coverage i{position:absolute}
 .scope-app .ss-brand{margin-right:12px}
 .scope-app .timer{font:18px var(--mono);letter-spacing:-.6px}
 .scope-app :is(.ss-meta,.ss-note,.ss-footer,.pages,small){color:var(--muted);font-size:12px}
@@ -174,6 +183,9 @@ export const css = `
  .scope-app .ss-footer{gap:8px}
 }
 @container (max-width:720px){
+ .scope-app .ss-progress{gap:12px;font-size:11px}
+ .scope-app .ss-meter{gap:4px}
+ .scope-app .ss-meter b{font-size:11px}
  .scope-app :is(.ss-brand,.timer small,.ss-zooms){display:none}
  .scope-app :is(.ss-top,.ss-tools,.ss-group,.ss-help,.ss-footer){padding-inline:10px}
  .scope-app .ss-row{gap:5px}
@@ -194,6 +206,10 @@ export const css = `
  .scope-app .ss-table :is(th,td){padding:4px}
 }
 @container (max-width:490px){
+ .scope-app .ss-progress{gap:6px}
+ .scope-app .ss-meter{flex-wrap:wrap;flex:0 1 auto;justify-content:space-between}
+ .scope-app .ss-meter span{flex-basis:100%}
+ .scope-app .ss-progress>span{margin-left:auto}
  .scope-app .ss-controls>svg{display:none}
  .scope-app .ss-results{gap:4px}
  .scope-app .ss-summary{gap:3px}

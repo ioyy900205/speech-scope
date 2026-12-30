@@ -1,13 +1,14 @@
-import { bins as envelopeBins, bands, columns, type Preview } from "../shared/preview";
+import { bins as envelopeBins, bands, columns } from "../shared/preview";
+import { ready, type AudioState } from "./loading";
 import { useText } from "./i18n";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo, useLayoutEffect } from "react";
 import { analyzer, clamp, clock, palette } from "./dsp";
 export type Span = [number, number];
 type Props = {
   compact: boolean;
   data: Float32Array;
-  preview?: Preview;
-  progress: number;
+  state: AudioState;
+  onDraw: (fraction: number) => void;
   rate: number;
   view: Span;
   page: number;
@@ -84,8 +85,8 @@ function wave(
 export function Plot({
   compact,
   data,
-  preview,
-  progress,
+  state,
+  onDraw,
   rate,
   view: [lo, hi],
   page,
@@ -106,8 +107,6 @@ export function Plot({
   const [width, setWidth] = useState(0);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
   const drag = useRef<number | null>(null);
-  const previewView = useRef<{ data: Float32Array; lo: number; hi: number; hzTop: number } | null>(null);
-  const powers = useRef<Float32Array | null>(null);
 
   const wh = mode === "spec" ? 0 : compact ? (mode === "wave" ? 140 : 58) : 84;
   const sh = mode === "wave" ? 0 : compact ? (mode === "spec" ? 140 : 82) : 176;
@@ -117,54 +116,72 @@ export function Plot({
     r.observe(host.current!);
     return () => r.disconnect();
   }, []);
-  useEffect(() => {
-    if (!width || !wh) return;
-    const c = canvasSetup(waveCanvas.current!, width, wh);
+  // Keep completed columns when another audio block arrives. A different
+  // viewport or display setting invalidates the drawing, not the PCM cache.
+  const cols = sh ? Math.min(width, 1600) : width;
+  const fft = useMemo(() => (sh ? analyzer(rate, windowMs) : null), [rate, windowMs, sh]);
+  // A shorter recording can end inside the shared view. Blank padding
+  // beyond the last sample does not count as high-resolution content.
+  const visible = clamp(Math.ceil(((data.length / rate - lo) * cols) / (hi - lo)), 0, cols);
+  const job = useMemo(
+    () => ({
+      painted: new Uint8Array(cols),
+      count: 0,
+      values: new Float32Array(sh * cols).fill(-Infinity),
+      image: sh && cols ? new ImageData(cols, sh) : null,
+    }),
+    [data, width, rate, lo, hi, hzTop, floor, windowMs, wh, sh, gain, color],
+  );
+  const report = useRef(onDraw);
+  report.current = onDraw;
+  const [drawing, setDrawing] = useState<{ job: typeof job; fraction: number; ranges: Span[] }>();
+  const fraction = drawing?.job === job ? drawing.fraction : 0;
+  useLayoutEffect(() => {
+    report.current(fraction);
+  }, [fraction]);
+  useLayoutEffect(() => () => report.current(0), []);
+  const grid = (c: CanvasRenderingContext2D, left: number, right: number) => {
     for (let j = 1; j < 4; j++) {
       c.fillStyle = j === 2 ? "#394959" : "#202d3a";
-      c.fillRect(0, (j * wh) / 4, width, 1);
+      c.fillRect(left, (j * wh) / 4, right - left, 1);
     }
-    if (preview) {
-      const half = wh / 2,
-        scale = 10 ** (gain / 20) * (half - 2);
-      c.fillStyle = color;
-      for (let i = 0; i < envelopeBins; i++) {
-        const left = (((i * preview.count) / envelopeBins / rate - lo) * width) / (hi - lo);
-        const right = ((((i + 1) * preview.count) / envelopeBins / rate - lo) * width) / (hi - lo);
-        const low = preview.envelope[2 * i] * scale,
-          high = preview.envelope[2 * i + 1] * scale;
-        c.fillRect(
-          Math.floor(left),
-          half - high,
-          Math.ceil(right) - Math.floor(left),
-          Math.max(1, high - low),
-        );
-      }
-    } else wave(c, data, lo * rate, ((hi - lo) * rate) / width, width, color, 10 ** (gain / 20), wh);
-  }, [data, preview, width, rate, lo, hi, color, gain, wh]);
+  };
+  // Paint a low-resolution backdrop once per view. Later blocks overwrite
+  // just their own columns, including when a selection arrives out of order.
   useEffect(() => {
-    if (!width || !sh) return;
-    const canvas = specCanvas.current!;
-    const c = canvas.getContext("2d")!;
-    const cols = Math.min(width, 1600);
-    // Repaint the same preview in place, without flashing an empty canvas.
-    const prev = previewView.current;
-    if (
-      canvas.width !== cols ||
-      canvas.height !== sh ||
-      prev?.data !== data ||
-      prev.lo !== lo ||
-      prev.hi !== hi ||
-      prev.hzTop !== hzTop
-    ) {
-      canvas.width = cols;
-      canvas.height = sh;
+    if (!width) return;
+    job.painted.fill(0);
+    job.count = 0;
+    const preview = state.preview;
+    if (wh) {
+      const c = canvasSetup(waveCanvas.current!, width, wh);
+      grid(c, 0, width);
+      if (preview) {
+        const half = wh / 2,
+          scale = 10 ** (gain / 20) * (half - 2);
+        c.fillStyle = color;
+        for (let i = 0; i < envelopeBins; i++) {
+          const left = (((i * preview.count) / envelopeBins / rate - lo) * width) / (hi - lo);
+          const right = ((((i + 1) * preview.count) / envelopeBins / rate - lo) * width) / (hi - lo);
+          const low = preview.envelope[2 * i] * scale,
+            high = preview.envelope[2 * i + 1] * scale;
+          c.fillRect(
+            Math.floor(left),
+            half - high,
+            Math.ceil(right) - Math.floor(left),
+            Math.max(1, high - low),
+          );
+        }
+      }
     }
-    previewView.current = preview ? { data, lo, hi, hzTop } : null;
-    const image = c.createImageData(cols, sh),
-      pixels = image.data;
+    if (!sh) return;
+    const canvas = specCanvas.current!;
+    canvas.width = cols;
+    canvas.height = sh;
+    const c = canvas.getContext("2d")!;
     if (preview) {
-      powers.current = null;
+      const image = job.image!,
+        pixels = image.data;
       for (let x = 0; x < cols; x++) {
         const col = Math.floor(((lo + ((hi - lo) * (x + 0.5)) / cols) * rate * columns) / preview.count);
         if (col >= columns) break;
@@ -181,56 +198,109 @@ export function Plot({
         }
       }
       c.putImageData(image, 0, 0);
+    }
+  }, [job]);
+
+  useEffect(() => {
+    if (!cols) return;
+    if (!visible) {
+      setDrawing({ job, fraction: 1, ranges: [] });
       return;
     }
-    const values = (powers.current = new Float32Array(sh * cols));
-    values.fill(-Infinity);
-    const { n, frame } = analyzer(rate, windowMs);
-    const bins = ((hzTop / rate) * n) / sh;
+    if (job.count === visible) return;
+    const { image, painted, values } = job;
+    const bins = fft ? ((hzTop / rate) * fft.n) / sh : 0;
+    const step = (hi - lo) / cols;
+    const dx = (hi - lo) / width;
+    const padding = sh ? Math.ceil((rate * windowMs) / 2000) + 2 : 2;
+    // Both the amplitude envelope and the entire FFT window must be real.
+    // Leave unavailable columns as previews, never as zero-filled samples.
+    const pending = new Uint8Array(visible);
+    for (let i = 0; i < visible; i++) {
+      if (painted[i]) continue;
+      const start = lo + Math.min(i * step, Math.round((i * width) / cols) * dx);
+      const end = lo + Math.max((i + 1) * step, Math.round(((i + 1) * width) / cols) * dx);
+      if (ready(state, rate, [start, end], padding)) pending[i] = 1;
+    }
+    if (!pending.includes(1)) return;
+    const c = specCanvas.current?.getContext("2d");
+    function paintWave(left: number, right: number) {
+      const ctx = waveCanvas.current!.getContext("2d")!;
+      const a = Math.round((left * width) / cols),
+        b = Math.round((right * width) / cols);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(a, 0, b - a, wh);
+      ctx.clip();
+      ctx.clearRect(a, 0, b - a, wh);
+      grid(ctx, a, b);
+      ctx.translate(a, 0);
+      const dx = ((hi - lo) * rate) / width;
+      wave(ctx, data, lo * rate + a * dx, dx, b - a, color, 10 ** (gain / 20), wh);
+      ctx.restore();
+    }
+    function paintColumn(x: number) {
+      const center = (lo + ((hi - lo) * (x + 0.5)) / cols) * rate;
+      if (!fft || !image || center >= data.length) return;
+      const pixels = image.data;
+      const power = fft.frame(data, center);
+      for (let row = 0; row < sh; row++) {
+        const idx = (sh - 1 - row) * cols + x;
+        const a = Math.round(row * bins),
+          b = Math.max(a + 1, Math.round((row + 1) * bins) + (row === sh - 1 ? 1 : 0));
+        if (a > fft.n / 2) continue;
+        let p = 0;
+        for (let k = a; k < Math.min(b, fft.n / 2 + 1); k++) p = Math.max(p, power[k]);
+        const level = (values[idx] = 10 * Math.log10(p));
+        const rgb = palette[clamp(Math.round((1 + (level + gain) / floor) * 255), 0, 255)];
+        pixels[4 * idx] = rgb[0];
+        pixels[4 * idx + 1] = rgb[1];
+        pixels[4 * idx + 2] = rgb[2];
+        pixels[4 * idx + 3] = 255;
+      }
+    }
     let x = 0,
       id = 0;
     function draw() {
-      const start = performance.now(),
-        left = x;
-      for (; x < cols; x++) {
-        if (x > left && performance.now() - start > 10) break;
-        const center = (lo + ((hi - lo) * (x + 0.5)) / cols) * rate;
-        if (center >= data.length) break;
-        const power = frame(data, center);
-        for (let row = 0; row < sh; row++) {
-          const idx = (sh - 1 - row) * cols + x;
-          const a = Math.round(row * bins),
-            b = Math.max(a + 1, Math.round((row + 1) * bins) + (row === sh - 1 ? 1 : 0));
-          if (a > n / 2) continue;
-          let p = 0;
-          for (let k = a; k < Math.min(b, n / 2 + 1); k++) p = Math.max(p, power[k]);
-          const level = (values[idx] = 10 * Math.log10(p));
-          const rgb = palette[clamp(Math.round((1 + (level + gain) / floor) * 255), 0, 255)];
-          pixels[4 * idx] = rgb[0];
-          pixels[4 * idx + 1] = rgb[1];
-          pixels[4 * idx + 2] = rgb[2];
-          pixels[4 * idx + 3] = 255;
+      const start = performance.now();
+      while (x < visible) {
+        if (!pending[x]) {
+          x++;
+          continue;
         }
+        const left = x;
+        do {
+          if (sh) paintColumn(x);
+          painted[x++] = 1;
+          job.count++;
+        } while (x < visible && pending[x] && performance.now() - start < 8);
+        if (wh) paintWave(left, x);
+        if (c && image) c.putImageData(image, 0, 0, left, 0, x - left, sh);
+        if (performance.now() - start >= 8) break;
       }
-      if (x > left) c.putImageData(image, 0, 0, left, 0, x - left, sh);
-      if (x < cols && (lo + ((hi - lo) * (x + 0.5)) / cols) * rate < data.length)
-        id = requestAnimationFrame(draw);
-      else {
-        // Wheel zoom can finish drawing after the last pointer event. Refresh
-        // the hovered bin once the new spectrogram is available.
-        setHover((point) => (point && point.y >= wh ? { ...point } : point));
+      const ranges: Span[] = [];
+      for (let i = 0; i < visible;) {
+        if (!painted[i]) {
+          i++;
+          continue;
+        }
+        const a = i;
+        while (i < visible && painted[i]) i++;
+        ranges.push([a / cols, i / cols]);
       }
+      setDrawing({ job, fraction: job.count / visible, ranges });
+      if (x < visible) id = requestAnimationFrame(draw);
     }
     draw();
     return () => cancelAnimationFrame(id);
-  }, [width, data, preview, rate, lo, hi, hzTop, floor, windowMs, wh, sh, gain]);
+  }, [job, state.loaded]);
   const at = (x: number) => lo + clamp(x / width, 0, 1) * (hi - lo);
   const pct = (t: number) => ((t - lo) / (hi - lo)) * 100 + "%";
   const limit = (10 ** (-gain / 20)).toPrecision(2).replace(/^0\./, ".");
 
   const y = hover ? Math.floor(hover.y - wh) : -1;
-  const col = hover ? Math.floor((hover.x / width) * Math.min(width, 1600)) : 0;
-  const level = powers.current?.[y * Math.min(width, 1600) + col];
+  const col = hover ? clamp(Math.floor((hover.x / width) * cols), 0, cols - 1) : 0;
+  const level = job.values[y * cols + col];
   const coords = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -284,10 +354,19 @@ export function Plot({
       >
         {wh > 0 && <canvas aria-label={tr("wave")} ref={waveCanvas} style={{ height: wh }} />}
         {sh > 0 && <canvas aria-label={tr("spec")} ref={specCanvas} style={{ height: sh }} />}
-        {preview && (
-          <div className="ss-preview">
-            {tr("preview")} · {progress}%
-          </div>
+        {fraction < 1 && (
+          <>
+            <div className="ss-preview">
+              {state.preview && fraction === 0 ? tr("preview") : tr("viewProgress")} ·{" "}
+              {Math.floor(fraction * 100)}%
+            </div>
+            <div className="ss-coverage" aria-hidden="true">
+              {drawing?.job === job &&
+                drawing.ranges.map(([a, b]) => (
+                  <i key={a} style={{ left: a * 100 + "%", width: (b - a) * 100 + "%" }} />
+                ))}
+            </div>
+          </>
         )}
         {selection && (
           <div
@@ -308,15 +387,17 @@ export function Plot({
               }}
             >
               {clock(page + at(hover.x), hi - lo < 0.1 ? 6 : 3)}{" "}
-              {preview
-                ? tr("preview")
-                : y >= 0 && y < sh
-                  ? Math.round((1 - (y + 0.5) / sh) * hzTop) +
-                    " Hz  " +
-                    (Number.isFinite(level) ? level!.toFixed(1) + " dB" : "")
-                  : y < 0 && y >= -wh
-                    ? " · " + (data[Math.floor(at(hover.x) * rate)]?.toFixed(4) ?? "")
-                    : ""}
+              {col >= visible
+                ? ""
+                : !job.painted[col]
+                  ? tr("preview")
+                  : y >= 0 && y < sh
+                    ? Math.round((1 - (y + 0.5) / sh) * hzTop) +
+                      " Hz  " +
+                      (Number.isFinite(level) ? level!.toFixed(1) + " dB" : "")
+                    : y < 0 && y >= -wh
+                      ? " · " + (data[Math.floor(at(hover.x) * rate)]?.toFixed(4) ?? "")
+                      : ""}
             </div>
           </>
         )}
