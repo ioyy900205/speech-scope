@@ -10,7 +10,7 @@ Longer segments open with a preview. Drag to select a phrase or zoom with Ctrl a
 
 Use Paseo 0.23.0 or later on desktop or web with a Linux or macOS daemon. The host needs `ffmpeg` and `ffprobe` on its PATH. No additional account, API key or port is needed. Native mobile views are unsupported.
 
-The plugin requires `daemon.manage`. It can list directories and read supported recordings wherever the daemon account has access, including outside the workspace. The host runs FFprobe and FFmpeg locally and sends file metadata and decoded samples to the connected client through Paseo. The plugin does not modify audio, send it to an AI provider or contact a separate service.
+The plugin requires `daemon.manage`. It can list directories and read supported recordings wherever the daemon account has access, including outside the workspace. The host reads common PCM and float WAV files directly and uses FFprobe and FFmpeg for other formats and channel analysis. It sends metadata, previews, decoded samples and measurements to the connected client through Paseo. The host and client each cache up to 64 MiB of samples in memory. The plugin does not modify audio, send it to an AI provider or contact a separate service.
 
 ## Playback limits
 
