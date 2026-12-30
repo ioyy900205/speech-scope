@@ -1,6 +1,10 @@
-# Speech Scope · 语音分析
+# <img src="assets/icon.png" width="36" alt=""> Speech Scope · 语音分析
+
+[English](README.en.md) · 简体中文
 
 用 Mac 或浏览器里的 Paseo 检查远程语音实验。服务器调用 FFmpeg，只通过 Paseo 的二进制 RPC 传输所选时间段与通道的 float32 采样点。波形、STFT、选区统计和播放在客户端完成。无需另外开放端口。
+
+![带噪语音和参考音在同一时间轴上的波形、频谱和选区电平](assets/compare-zh-CN.png)
 
 ## 从 GitHub 安装
 
@@ -21,6 +25,8 @@ paseo plugin ls speech-scope
 4. **自适应** 分别调整每轨当前段的波形和色阶，右下角显示增益。要比较绝对能量，点击切到 **原幅**。频率默认显示到各自的采样率一半，比较不同采样率时可统一选 4 kHz 或 8 kHz。超过原始频宽的区域留空。
 5. 默认保留音轨的相对音量。弱信号可点击 **原音量** 切换到 **峰值对齐**，先调低耳机音量。每轨当前段的峰值目标为 −6 dBFS，最大增益 60 dB。此选项不测量感知响度。变速会改变音调。
 6. 长音频用上一段、下一段、滑块或起始秒数跳转。每段最多 30 秒，高采样率时按每轨约 153.6 万个采样点缩短。播放和循环均以当前段或选区为界。跨边界分析时可把分段起点设在感兴趣的位置之前。
+
+![四通道录音与各通道的声音开关](assets/channels-zh-CN.png)
 
 ## 读数和格式
 
@@ -52,3 +58,5 @@ CHROME=/path/to/chromium npm run test:browser
 ```
 
 浏览器测试从本机 Paseo 拉取插件包，在 Chromium 中模拟面板容器，音频调用走实际守护进程。也可在命令尾追加 `-- /path/to/test.wav` 指定一条至少 31 秒的多通道录音。
+
+展示截图仅使用本地合成语音。安装带有 Flite 滤镜的 FFmpeg 后，运行 `CHROME=/path/to/chromium npm run screenshots` 可从当前安装的插件重新生成图标和中英文截图。

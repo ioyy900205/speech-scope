@@ -12,12 +12,14 @@
     "index.server.tsx",
     "client/",
     "server/",
-    "shared/"
+    "shared/",
+    "assets/"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node tests/audio.mjs",
-    "test:browser": "node tests/browser.mjs"
+    "test:browser": "node tests/browser.mjs",
+    "screenshots": "node tests/screenshots.mjs"
   },
   "devDependencies": {
     "@getpaseo/client": "0.23.0",
@@ -33,5 +35,10 @@
     "react-dom": "19.1.0",
     "typescript": "^5.9.3",
     "zod": "4.6.7"
+  },
+  "description": "Compare speech recordings on a shared timeline with multichannel playback, waveforms, spectrograms and level measurements.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ioyy900205/speech-scope.git"
   }
 }

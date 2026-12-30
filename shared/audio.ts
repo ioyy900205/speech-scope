@@ -15,7 +15,7 @@ const raw = z.object({
 });
 export type Raw = z.infer<typeof raw>;
 const path = z.string().min(1).max(8192);
-const source = z.object({ path, raw: raw.optional() });
+const source = z.object({ path, raw: raw.optional(), language: z.enum(["en", "zh"]).optional() });
 const audio = source.extend({
   kind: z.literal("audio"),
   rate: z.number(),

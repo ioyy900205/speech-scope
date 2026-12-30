@@ -1,8 +1,8 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { openRpc, samplesRpc } from "./shared/audio";
-import { open, samples } from "./server/audio";
+import { open, samples, localized } from "./server/audio";
 export default function contribute(server: PluginServerContext) {
-  server.handle(openRpc, open);
-  server.handle(samplesRpc, samples);
+  server.handle(openRpc, localized(open));
+  server.handle(samplesRpc, localized(samples));
   return () => {};
 }

@@ -5,6 +5,26 @@ import { homedir } from "node:os";
 import { extname, isAbsolute, join } from "node:path";
 import { extensions, isRaw, type Raw, type AudioInfo, type Listing } from "../shared/audio";
 
+class AudioError extends Error {
+  constructor(
+    message: string,
+    readonly zh: string,
+  ) {
+    super(message);
+  }
+}
+export function localized<I extends { path: string; language?: "en" | "zh" }, O>(
+  handler: (input: I) => Promise<O>,
+) {
+  return async (input: I & { language?: "en" | "zh" }) => {
+    try {
+      return await handler(input);
+    } catch (error) {
+      if (error instanceof AudioError && input.language === "zh") throw new Error(error.zh);
+      throw error;
+    }
+  };
+}
 const execute = promisify(execFile);
 const valid = (name: string) => extensions.includes(extname(name).slice(1).toLowerCase());
 const collator = new Intl.Collator("zh", { numeric: true });
@@ -12,16 +32,21 @@ const formats = "wav,w64,flac,mp3,mov,ogg,aac,aiff,caf,asf,amr,matroska,ac3,au,n
 function args(file: string, raw?: Raw) {
   const base = ["-v", "error", "-protocol_whitelist", "file", "-threads", "1"];
   if (!isRaw(file)) return [...base, "-format_whitelist", formats];
-  if (!raw) throw new Error("请指定裸 PCM 的编码、采样率和通道数。");
+  if (!raw)
+    throw new AudioError(
+      "Specify the encoding, sample rate and channel count for raw PCM.",
+      "请指定裸 PCM 的编码、采样率和通道数。",
+    );
   return [...base, "-f", raw.encoding, "-ar", String(raw.rate), "-ac", String(raw.channels)];
 }
 async function locate(input: string) {
   const name = input === "~" || input.startsWith("~/") ? join(homedir(), input.slice(1)) : input;
-  if (!isAbsolute(name)) throw new Error("需要服务器绝对路径。");
+  if (!isAbsolute(name))
+    throw new AudioError("Use an absolute path on the host.", "需要服务器绝对路径。");
   const path = await realpath(name);
   const info = await stat(path);
   if (!info.isDirectory() && (!info.isFile() || !valid(path) || !info.size))
-    throw new Error("请选择非空的音频文件。");
+    throw new AudioError("Choose a supported, non-empty audio file.", "请选择非空的音频文件。");
   return { path, dir: info.isDirectory(), stamp: [info.ino, info.size, info.mtimeMs].join("/") };
 }
 async function media(tool: "ffprobe" | "ffmpeg", params: string[]) {
@@ -36,9 +61,18 @@ async function media(tool: "ffprobe" | "ffmpeg", params: string[]) {
     return result.stdout;
   } catch (e) {
     const error = e as { code?: string; killed?: boolean; stderr?: Buffer };
-    if (error.code === "ENOENT") throw new Error("服务器缺少 " + tool);
-    if (error.killed) throw new Error("解码超时，请缩短分析区间或检查文件。");
-    throw new Error(tool + " 无法读取音频。" + (error.stderr?.toString().slice(-300) ?? ""));
+    if (error.code === "ENOENT")
+      throw new AudioError("Missing host tool: " + tool, "服务器缺少 " + tool);
+    if (error.killed)
+      throw new AudioError(
+        "Decoding timed out. Check the recording and try again.",
+        "解码超时，请缩短分析区间或检查文件。",
+      );
+    const detail = error.stderr?.toString().slice(-300) ?? "";
+    throw new AudioError(
+      tool + " could not read the audio. " + detail,
+      tool + " 无法读取音频。" + detail,
+    );
   }
 }
 export async function open({
@@ -101,7 +135,10 @@ async function probeCached(path: string, raw: Raw | undefined, stamp: string): P
   const s = info.streams?.[0];
   const duration = Number(s?.duration) || Number(info.format?.duration);
   if (!s?.channels || !Number(s.sample_rate) || !Number.isFinite(duration) || duration <= 0)
-    throw new Error("找不到带有效时长的音频流。");
+    throw new AudioError(
+      "No audio stream with a valid duration was found.",
+      "找不到带有效时长的音频流。",
+    );
   const result: AudioInfo = {
     kind: "audio",
     path,
@@ -126,10 +163,12 @@ export async function samples(input: {
   count: number;
 }) {
   const { path, dir, stamp } = await locate(input.path);
-  if (dir || stamp !== input.stamp) throw new Error("文件已更新，请重新打开。");
+  if (dir || stamp !== input.stamp)
+    throw new AudioError("The file has changed. Reopen it to continue.", "文件已更新，请重新打开。");
   // Averages use equal coefficients even for multichannel microphone arrays.
   const info = await probeCached(path, input.raw, stamp);
-  if (input.channel >= info.channels) throw new Error("所选通道不存在。");
+  if (input.channel >= info.channels)
+    throw new AudioError("The selected channel does not exist.", "所选通道不存在。");
   const filter =
     input.channel < 0
       ? "pan=mono|c0<" + Array.from({ length: info.channels }, (_, i) => "c" + i).join("+")

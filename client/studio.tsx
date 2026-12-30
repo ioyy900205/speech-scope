@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import { useEffect, useRef, useState, useMemo } from "react";
 import type { RpcInput } from "@getpaseo/plugin";
 import {
@@ -46,6 +47,7 @@ async function decode(load: () => Promise<void>) {
 }
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 function Levels({ x, rate, range: [start, end] }: { x: Float32Array; rate: number; range: Span }) {
+  const tr = useText();
   const values = useMemo(() => stats(x, start * rate, end * rate), [x, rate, start, end]);
   const db = (v: number) => (isFinite(v) ? v.toFixed(1) : "−∞");
   return (
@@ -53,18 +55,20 @@ function Levels({ x, rate, range: [start, end] }: { x: Float32Array; rate: numbe
       {values.samples ? (
         <>
           <span>
-            峰值 <b>{db(values.peak)}</b>
+            {tr("peak")} <b>{db(values.peak)}</b>
           </span>
           <span>
             RMS <b>{db(values.rms)}</b> dBFS
           </span>
-          <span title="绝对值 ≥ 1 的样本数，不能单独作为削波判定" className={values.full ? "warn" : ""}>
-            满幅 {values.full}
+          <span title={tr("fullTip")} className={values.full ? "warn" : ""}>
+            {tr("full")} {values.full}
           </span>
-          <span>{values.samples.toLocaleString()} 点</span>
+          <span>
+            {values.samples.toLocaleString()} {tr("samples")}
+          </span>
         </>
       ) : (
-        "此区间无音频"
+        tr("empty")
       )}
     </div>
   );
@@ -142,6 +146,7 @@ type StripProps = {
   pick: (t: number, s: Span | null) => void;
 };
 function Strip(p: StripProps) {
+  const tr = useText();
   const t = p.track,
     color = trackColor(p.index);
   const state = useAudio(t, p.page, p.span, p.samples),
@@ -161,9 +166,9 @@ function Strip(p: StripProps) {
           className="ss-label"
           role="switch"
           aria-checked={t.audible}
-          aria-label={label(p.index) + " 通道声音"}
+          aria-label={label(p.index) + " " + tr("sound")}
           onClick={(e) => p.toggleSound(e.shiftKey)}
-          title="点击开关声音，Shift + 点击只听这一路"
+          title={tr("soundHint")}
         >
           {label(p.index)}
           <svg
@@ -180,7 +185,7 @@ function Strip(p: StripProps) {
             <path d="M3 9h4l5-4v14l-5-4H3z" />
             <path d={t.audible ? "M16 9q3 3 0 6M19 6q6 6 0 12" : "M16 9l6 6m0-6-6 6"} />
           </svg>
-          {t.audible ? "开" : "关"}
+          {t.audible ? tr("on") : tr("off")}
         </button>
         <strong title={t.path}>{name(t.path)}</strong>
         <span className="ss-meta">
@@ -191,7 +196,7 @@ function Strip(p: StripProps) {
         {t.channels > 1 && (
           <>
             <select
-              aria-label={label(p.index) + " 通道"}
+              aria-label={label(p.index) + " " + tr("channel")}
               value={t.channel}
               onChange={(e) => p.change(+e.target.value)}
             >
@@ -200,19 +205,19 @@ function Strip(p: StripProps) {
                   CH {i + 1}
                 </option>
               ))}
-              <option value={-1}>平均混音</option>
+              <option value={-1}>{tr("mix")}</option>
             </select>
             {p.toggleChannels && (
               <button className="accent" onClick={p.toggleChannels}>
-                {p.all ? "仅前 4 通道" : "显示全部通道 (" + t.channels + ")"}
+                {p.all ? tr("firstFour") : tr("all") + " (" + t.channels + ")"}
               </button>
             )}
-            <button title="把下一个通道作为新轨道" onClick={p.duplicate}>
-              ＋通道
+            <button title={tr("nextChannel")} onClick={p.duplicate}>
+              {tr("addChannel")}
             </button>
           </>
         )}
-        <button title="移除轨道" onClick={p.remove}>
+        <button title={tr("remove")} onClick={p.remove}>
           ×
         </button>
       </div>
@@ -237,8 +242,8 @@ function Strip(p: StripProps) {
           <div className="ss-row ss-bottom">
             <Levels x={x} rate={t.rate} range={p.selection ?? p.view} />
             <span className="ss-fill" />
-            <span title="本段波形和频谱的显示增益，电平读数保持原值">
-              显示 {gain > 0 ? "+" : ""}
+            <span title={tr("gainHint")}>
+              {tr("display")} {gain > 0 ? "+" : ""}
               {gain.toFixed(1)} dB
             </span>
           </div>
@@ -247,8 +252,8 @@ function Strip(p: StripProps) {
         <div className={"ss-state" + (state?.error ? " warn" : "")}>
           {state?.error ??
             (x
-              ? "该轨在此时间段已结束"
-              : "正在读取原始采样点… " + Math.round((state?.progress ?? 0) * 100) + "%")}
+              ? tr("ended")
+              : tr("loadingSamples") + " " + Math.round((state?.progress ?? 0) * 100) + "%")}
         </div>
       )}
     </section>
@@ -256,6 +261,7 @@ function Strip(p: StripProps) {
 }
 
 export function Studio({ root, initial, open, samples }: Props) {
+  const tr = useText();
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loaded, bumpLoaded] = useState(0);
   const [browser, show] = useState(!initial),
@@ -271,7 +277,7 @@ export function Studio({ root, initial, open, samples }: Props) {
     [match, normalize] = useState(false);
   const [dense, setDense] = useState<boolean>();
   const compact = dense ?? tracks.length >= 3;
-  const [mode, setMode] = useState("双视图"),
+  const [mode, setMode] = useState("both"),
     [floor, setFloor] = useState(90),
     [ms, setMs] = useState(32),
     [hz, setHz] = useState(0);
@@ -537,7 +543,7 @@ export function Studio({ root, initial, open, samples }: Props) {
             ))}
           </svg>
           <strong className="ss-brand">Speech Scope</strong>
-          <span className="ss-sub">语音分析</span>
+          <span className="ss-sub">{tr("subtitle")}</span>
           <span className="ss-fill" />
           <button
             className="accent"
@@ -554,41 +560,41 @@ export function Studio({ root, initial, open, samples }: Props) {
                 );
             }}
           >
-            {browser && current ? "收起文件" : "＋ 添加音轨"}
+            {browser && current ? tr("hide") : tr("add")}
           </button>
         </div>
         {current && (
           <>
             <div className="ss-row ss-controls">
-              <button className="play" onClick={toggle} title="空格">
-                {playing ? "Ⅱ 暂停" : "▶ 播放"}
+              <button className="play" onClick={toggle} title={tr("space")}>
+                {playing ? tr("pause") : tr("play")}
               </button>
               <button
                 onClick={() => {
                   stop();
                   seek(selection?.[0] ?? 0);
                 }}
-                title="回到选区或本段起点"
+                title={tr("rewind")}
               >
                 |◀
               </button>
-              <button className={loop ? "on" : ""} onClick={toggleLoop} title="循环选区或本段 (L)">
-                ↻ 循环
+              <button className={loop ? "on" : ""} onClick={toggleLoop} title={tr("loopHint")}>
+                {tr("loop")}
               </button>
               <span className="timer">
                 {clock(page + cursor)} <small>/ {clock(duration, 1)}</small>
               </span>
               <span className="ss-fill" />
               <span className={enabled ? "ss-subtitle" : "warn"}>
-                {enabled ? "已开 " + enabled + " / " + tracks.length : "全部静音"}
+                {enabled ? tr("enabled") + " " + enabled + " / " + tracks.length : tr("muted")}
               </span>
               {enabled < tracks.length && (
                 <button onClick={() => setTracks((prev) => prev.map((t) => ({ ...t, audible: true })))}>
-                  全开
+                  {tr("enable")}
                 </button>
               )}
               <select
-                aria-label="速度"
+                aria-label={tr("speed")}
                 value={speed}
                 onChange={(e) => {
                   setSpeed(+e.target.value);
@@ -603,15 +609,15 @@ export function Studio({ root, initial, open, samples }: Props) {
               </select>
               <button
                 className={match ? "on" : ""}
-                title="切换原音量 / 峰值对齐（本段峰值 −6 dBFS，最多增益 60 dB）"
+                title={tr("matchHint")}
                 onClick={() => {
                   normalize(!match);
                 }}
               >
-                {match ? "峰值对齐" : "原音量"}
+                {match ? tr("matched") : tr("original")}
               </button>
               <input
-                aria-label="音量"
+                aria-label={tr("volume")}
                 type="range"
                 min="0"
                 max="1"
@@ -625,11 +631,11 @@ export function Studio({ root, initial, open, samples }: Props) {
             {duration > windowSec && (
               <div className="ss-row pages">
                 <button disabled={!page} onClick={() => go(Math.max(0, page - windowSec))}>
-                  ‹ 上一段
+                  {tr("previous")}
                 </button>
                 <input
                   type="range"
-                  aria-label="分段定位"
+                  aria-label={tr("segment")}
                   min="0"
                   max={Math.ceil(duration / windowSec) - 1}
                   value={Math.floor(page / windowSec)}
@@ -655,14 +661,14 @@ export function Studio({ root, initial, open, samples }: Props) {
                     step="any"
                     value={jump}
                     onChange={(e) => setJump(e.target.value)}
-                    aria-label="分段起点（秒）"
-                    placeholder="起始秒"
+                    aria-label={tr("startTime")}
+                    placeholder={tr("seconds")}
                     style={{ width: 83, flex: "none" }}
                   />
-                  <button>跳转</button>
+                  <button>{tr("jump")}</button>
                 </form>
                 <button disabled={page + span >= duration} onClick={() => go(page + windowSec)}>
-                  下一段 ›
+                  {tr("next")}
                 </button>
               </div>
             )}
@@ -679,8 +685,8 @@ export function Studio({ root, initial, open, samples }: Props) {
         <div className="ss-browser">
           {!current && (
             <>
-              <h2>打开服务器上的录音</h2>
-              <p>选择一条音频开始分析。添加混合音、增强结果或参考音后，可在相同时间点切换试听。</p>
+              <h2>{tr("heading")}</h2>
+              <p>{tr("intro")}</p>
             </>
           )}
           <form
@@ -691,27 +697,31 @@ export function Studio({ root, initial, open, samples }: Props) {
             }}
           >
             <button type="button" onClick={() => browse(root)}>
-              工作区
+              {tr("root")}
             </button>
-            <button type="button" title="上级目录" onClick={() => browse(parent(folder?.path ?? input))}>
+            <button
+              type="button"
+              title={tr("parent")}
+              onClick={() => browse(parent(folder?.path ?? input))}
+            >
               ↑
             </button>
             <input
-              aria-label="服务器路径"
+              aria-label={tr("path")}
               className="ss-fill"
               value={input}
-              placeholder="粘贴服务器文件或目录路径"
+              placeholder={tr("paste")}
               onChange={(e) => setInput(e.target.value)}
             />
             <button className="accent" disabled={loading}>
-              {loading ? "读取中" : "打开"}
+              {loading ? tr("loading") : tr("open")}
             </button>
           </form>
           {rawPath && (
             <div className="ss-row ss-raw">
-              <b>裸 PCM</b>
+              <b>{tr("raw")}</b>
               <select
-                aria-label="编码"
+                aria-label={tr("encoding")}
                 value={raw.encoding}
                 onChange={(e) => setRaw({ ...raw, encoding: e.target.value as Raw["encoding"] })}
               >
@@ -720,20 +730,20 @@ export function Studio({ root, initial, open, samples }: Props) {
                 ))}
               </select>
               <input
-                aria-label="采样率"
+                aria-label={tr("rate")}
                 type="number"
                 value={raw.rate}
                 onChange={(e) => setRaw({ ...raw, rate: +e.target.value })}
               />{" "}
               Hz
               <input
-                aria-label="通道数"
+                aria-label={tr("channels")}
                 type="number"
                 value={raw.channels}
                 onChange={(e) => setRaw({ ...raw, channels: +e.target.value })}
               />{" "}
-              通道
-              <button onClick={() => browse(rawPath, "", 0, raw)}>按此参数读取</button>
+              {tr("rawChannels")}
+              <button onClick={() => browse(rawPath, "", 0, raw)}>{tr("read")}</button>
             </div>
           )}
           {folder && (
@@ -747,12 +757,14 @@ export function Studio({ root, initial, open, samples }: Props) {
               >
                 <input
                   className="ss-fill"
-                  placeholder="筛选当前目录，回车搜索"
+                  placeholder={tr("filter")}
                   value={query}
                   onChange={(e) => filter(e.target.value)}
                 />
-                <button>搜索</button>
-                <span>{folder.total} 项</span>
+                <button>{tr("search")}</button>
+                <span>
+                  {folder.total} {tr("items")}
+                </span>
                 <button
                   type="button"
                   disabled={!offset}
@@ -778,10 +790,10 @@ export function Studio({ root, initial, open, samples }: Props) {
                   >
                     <span>{f.directory ? "▸" : "＋"}</span>
                     <span className="ss-fill">{f.name}</span>
-                    <small>{f.directory ? "目录" : f.name.split(".").pop()?.toUpperCase()}</small>
+                    <small>{f.directory ? tr("folder") : f.name.split(".").pop()?.toUpperCase()}</small>
                   </button>
                 ))}
-                {!folder.total && <p>未找到匹配的目录或音频。</p>}
+                {!folder.total && <p>{tr("noMatch")}</p>}
               </div>
             </>
           )}
@@ -790,23 +802,21 @@ export function Studio({ root, initial, open, samples }: Props) {
       {current && (
         <>
           <div className="ss-row ss-tools">
-            <button
-              className={auto ? "on" : ""}
-              title="切换各轨自适应显示 / 统一绝对刻度"
-              onClick={() => scale(!auto)}
-            >
-              {auto ? "自适应" : "原幅"}
+            <button className={auto ? "on" : ""} title={tr("scaleHint")} onClick={() => scale(!auto)}>
+              {auto ? tr("auto") : tr("fixed")}
             </button>
-            <select aria-label="视图" value={mode} onChange={(e) => setMode(e.target.value)}>
-              {["双视图", "波形", "频谱"].map((v) => (
-                <option key={v}>{v}</option>
+            <select aria-label={tr("view")} value={mode} onChange={(e) => setMode(e.target.value)}>
+              {(["both", "wave", "spec"] as const).map((v) => (
+                <option key={v} value={v}>
+                  {tr(v)}
+                </option>
               ))}
             </select>
-            {mode !== "波形" && (
+            {mode !== "wave" && (
               <>
                 <select
-                  aria-label="Hann 窗长"
-                  title="Hann 窗长"
+                  aria-label={tr("window")}
+                  title={tr("window")}
                   value={ms}
                   onChange={(e) => setMs(+e.target.value)}
                 >
@@ -816,15 +826,19 @@ export function Studio({ root, initial, open, samples }: Props) {
                     </option>
                   ))}
                 </select>
-                <select aria-label="频率上限" value={hz} onChange={(e) => setHz(+e.target.value)}>
-                  <option value={0}>原频宽</option>
+                <select aria-label={tr("frequency")} value={hz} onChange={(e) => setHz(+e.target.value)}>
+                  <option value={0}>{tr("native")}</option>
                   {[2000, 4000, 8000, 12000, 16000, 24000].map((n) => (
                     <option key={n} value={n}>
                       {n / 1000} kHz
                     </option>
                   ))}
                 </select>
-                <select aria-label="动态范围" value={floor} onChange={(e) => setFloor(+e.target.value)}>
+                <select
+                  aria-label={tr("range")}
+                  value={floor}
+                  onChange={(e) => setFloor(+e.target.value)}
+                >
                   {[60, 80, 90, 100, 120].map((n) => (
                     <option key={n} value={n}>
                       −{n} dB
@@ -835,21 +849,21 @@ export function Studio({ root, initial, open, samples }: Props) {
               </>
             )}
             <span className="ss-fill" />
-            <button onClick={() => setDense(!compact)}>{compact ? "标准高度" : "紧凑排列"}</button>
-            <button title="缩小" onClick={() => zoomBy(2)}>
+            <button onClick={() => setDense(!compact)}>{compact ? tr("normal") : tr("compact")}</button>
+            <button title={tr("out")} onClick={() => zoomBy(2)}>
               −
             </button>
-            <button title="放大" onClick={() => zoomBy(0.5)}>
+            <button title={tr("in")} onClick={() => zoomBy(0.5)}>
               ＋
             </button>
             <button disabled={!selection} onClick={() => setZoom(selection)}>
-              放大选区
+              {tr("zoom")}
             </button>
-            <button onClick={() => setZoom(null)}>全段</button>
+            <button onClick={() => setZoom(null)}>{tr("fit")}</button>
           </div>
           {zoom && (
             <div className="ss-row pages">
-              平移
+              {tr("pan")}
               <input
                 type="range"
                 min="0"
@@ -863,16 +877,16 @@ export function Studio({ root, initial, open, samples }: Props) {
           <div className="ss-row ss-help">
             {selection ? (
               <>
-                <b>选区</b> {clock(page + selection[0])} – {clock(page + selection[1])}
+                <b>{tr("selection")}</b> {clock(page + selection[0])} – {clock(page + selection[1])}
                 {" · "}
                 {((selection[1] - selection[0]) * 1000).toFixed(2)} ms
-                <button onClick={() => pick(cursor, null)}>清除</button>
+                <button onClick={() => pick(cursor, null)}>{tr("clear")}</button>
               </>
             ) : (
-              "单击定位 · 拖动选区 · 空格播放 · L 循环 · A–F 开关声音 · Shift + 点击只听一路"
+              tr("help")
             )}
             <span className="ss-fill" />
-            {selection ? "选区" : "视区"}电平
+            {selection ? tr("selectionLevels") : tr("viewLevels")}
           </div>
           {tracks.map((t, i) => {
             const group = groups.get(t.group)!;

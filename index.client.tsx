@@ -1,5 +1,7 @@
+import { messages } from "./client/i18n";
 import {
   useWorkspace,
+  useTranslation,
   useRpc,
   type PluginClientContext,
   type PluginWorkspacePanelProps,
@@ -14,6 +16,8 @@ function Panel(props: PluginWorkspacePanelProps | PluginFilePanelProps) {
   const file = "file" in props ? props.file : undefined;
   const [revision, refresh] = useState(0);
   useEffect(() => file?.watch(() => refresh((v) => v + 1)), [file]);
+  const { locale } = useTranslation(messages);
+  const language = locale.startsWith("zh") ? "zh" : "en";
   const open = useRpc(openRpc),
     samples = useRpc(samplesRpc);
   if (typeof document === "undefined" || !root) return null;
@@ -22,14 +26,14 @@ function Panel(props: PluginWorkspacePanelProps | PluginFilePanelProps) {
       key={(file?.path ?? root) + revision}
       root={root}
       initial={file?.path}
-      open={open}
-      samples={samples}
+      open={(input) => open({ ...input, language })}
+      samples={(input) => samples({ ...input, language })}
     />
   );
 }
 export default function contribute(client: PluginClientContext) {
   const panel = {
-    title: "Speech Scope · 语音分析",
+    title: messages.message("title"),
     icon: "AudioLines",
     minWidth: 520,
     Component: Panel,

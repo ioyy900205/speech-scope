@@ -1,6 +1,15 @@
 {
   "id": "speech-scope",
-  "name": "Speech Scope · 语音分析",
-  "description": "查看服务器上的多通道波形、频谱和电平，按同一时间轴对比试听实验结果。",
+  "name": "Speech Scope",
+  "description": "Compare speech recordings on a shared timeline with multichannel playback, waveforms, spectrograms and level measurements.",
+  "icon": "assets/icon.png",
+  "media": ["assets/compare-en.png", "assets/channels-en.png"],
+  "translations": {
+    "zh-CN": {
+      "name": "Speech Scope · 语音分析",
+      "description": "在同一时间轴上对比多通道录音，查看波形、频谱和电平，循环播放选区并逐通道试听。",
+      "media": ["assets/compare-zh-CN.png", "assets/channels-zh-CN.png"]
+    }
+  },
   "requirements": { "paseo": ">=0.23.0" }
 }

@@ -1,3 +1,4 @@
+import { useText } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { analyzer, clamp, clock, palette } from "./dsp";
 export type Span = [number, number];
@@ -93,6 +94,7 @@ export function Plot({
   mode,
   onPick,
 }: Props) {
+  const tr = useText();
   const host = useRef<HTMLDivElement>(null),
     waveCanvas = useRef<HTMLCanvasElement>(null),
     specCanvas = useRef<HTMLCanvasElement>(null);
@@ -101,8 +103,8 @@ export function Plot({
   const drag = useRef<number | null>(null);
   const powers = useRef<Float32Array | null>(null);
   const ruler = compact ? 17 : 22;
-  const wh = mode === "频谱" ? 0 : compact ? 42 : 84;
-  const sh = mode === "波形" ? 0 : compact ? 76 : 176;
+  const wh = mode === "spec" ? 0 : compact ? 42 : 84;
+  const sh = mode === "wave" ? 0 : compact ? 76 : 176;
   const hzTop = maxHz || rate / 2;
   useEffect(() => {
     const r = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width)));
@@ -175,7 +177,7 @@ export function Plot({
   return (
     <div className="ss-grid">
       <div className="axis">
-        <div style={{ height: ruler }}>时间</div>
+        <div style={{ height: ruler }}>{tr("time")}</div>
         {wh > 0 && (
           <div style={{ height: wh }}>
             <span>{gain ? "+" + limit : "+1"}</span>

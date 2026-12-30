@@ -1,8 +1,8 @@
 import { chromium } from "playwright-core";
-import { build } from "esbuild";
+import { mountPanel } from "./panel.mjs";
 import { connect } from "./host.mjs";
 import assert from "node:assert/strict";
-import { resolve, dirname } from "node:path";
+import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { mkdtemp, rm } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
@@ -34,50 +34,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox", "--disable-dev-shm-usage"],
 });
 try {
-  const plugin = (await c.getPluginCatalog()).find((p) => p.id === "speech-scope");
-  assert(plugin?.clientBundle);
-  // Mount the bundle served by Paseo. Emulate the workspace and route audio to the real plugin.
-  const result = await build({
-    stdin: {
-      contents: `
- import * as React from "react";
- import * as jsx from "react/jsx-runtime";
- import {createRoot} from "react-dom/client";
- import * as zod from "zod";
- const root=${JSON.stringify(dirname(file))};
- const modules={"react":React,"react/jsx-runtime":jsx,"zod":zod,"@getpaseo/plugin":{defineRpc:x=>x},
- "@getpaseo/plugin/client":{useWorkspace:(_,f)=>f({directory:root}),useRpc:contract=>async input=>{
-  const result=await window.rpc(contract.name,input);
-  const data=contract.name==="audio.samples"?Uint8Array.fromBase64(result):result;
-  return contract.output.parse(data);
- }}};
- const entry=${plugin.clientBundle}(id=>modules[id]);
- let filePanel;
- entry.default({addWorkspacePanel(){},addFilePanel(p){filePanel=p},addCommandCenterItem(){}});
- createRoot(document.getElementById("app")).render(React.createElement(filePanel.Component,{file:{path:${JSON.stringify(file)},watch:()=>()=>{}}}));
- `,
-      resolveDir: process.cwd(),
-    },
-    bundle: true,
-    platform: "browser",
-    write: false,
-  });
-  const page = await browser.newPage({ viewport: { width: 1140, height: 1000 } });
-  const errors = [];
-  page.on("pageerror", (e) => {
-    console.error(e);
-    errors.push(e.message);
-  });
-  page.on("console", (m) => {
-    if (m.type() === "error") console.log(m.text().slice(0, 300));
-  });
-  await page.exposeFunction("rpc", async (name, input) => {
-    const response = await c.invokePluginRpc("speech-scope", name, input);
-    return name === "audio.samples" ? Buffer.from(response).toString("base64") : response;
-  });
-  await page.setContent(
-    '<style>body{margin:0}#app{display:flex;height:100vh}</style><div id="app"></div>',
-  );
+  const { page, errors } = await mountPanel(c, browser, file);
   // Observe the mixed samples at the speakers rather than just checking the UI.
   await page.evaluate(() => {
     const connect = AudioNode.prototype.connect;
@@ -91,8 +48,7 @@ try {
       return connect.call(this, window.meter, ...args);
     };
   });
-  await page.addScriptTag({ content: result.outputFiles[0].text });
-  page.setDefaultTimeout(15000);
+
   const click = (t) => page.getByText(t, { exact: true }).first().click();
   await page.locator(".levels").first().waitFor();
   console.log("levels", await page.locator(".levels").first().innerText());
