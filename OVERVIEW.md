@@ -4,6 +4,8 @@ Each file opens with up to four channels visible and enabled. Expand the recordi
 
 Drag to select speech in a multichannel file to see which channel arrives first and which has the most energy. Adjust the selection edges on the shared ruler. Open **Channel details** (or **Details** on narrow panels) for relative delay, phase at a chosen frequency and RMS. The host compares all original channels, including muted and hidden ones.
 
+Longer segments open with a preview. Drag to select a phrase or zoom with Ctrl and the mouse wheel (Command also works on Mac). Speech Scope loads the selection and visible interval first. **Segment loaded** shows how much audio has arrived. **Full detail** shows how much of the current view has been drawn from the original samples. A mint line under each plot marks the regions already at full detail.
+
 ## Requirements and access
 
 Use Paseo 0.23.0 or later on desktop or web with a Linux or macOS daemon. The host needs `ffmpeg` and `ffprobe` on its PATH. No additional account, API key or port is needed. Native mobile views are unsupported.
