@@ -1,3 +1,4 @@
+import { bins as envelopeBins, bands, columns, type Preview } from "../shared/preview";
 import { useText } from "./i18n";
 import { useEffect, useRef, useState } from "react";
 import { analyzer, clamp, clock, palette } from "./dsp";
@@ -5,6 +6,8 @@ export type Span = [number, number];
 type Props = {
   compact: boolean;
   data: Float32Array;
+  preview?: Preview;
+  progress: number;
   rate: number;
   view: Span;
   page: number;
@@ -81,6 +84,8 @@ function wave(
 export function Plot({
   compact,
   data,
+  preview,
+  progress,
   rate,
   view: [lo, hi],
   page,
@@ -101,6 +106,7 @@ export function Plot({
   const [width, setWidth] = useState(0);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
   const drag = useRef<number | null>(null);
+  const previewView = useRef<{ data: Float32Array; lo: number; hi: number; hzTop: number } | null>(null);
   const powers = useRef<Float32Array | null>(null);
 
   const wh = mode === "spec" ? 0 : compact ? (mode === "wave" ? 140 : 58) : 84;
@@ -118,15 +124,65 @@ export function Plot({
       c.fillStyle = j === 2 ? "#394959" : "#202d3a";
       c.fillRect(0, (j * wh) / 4, width, 1);
     }
-    wave(c, data, lo * rate, ((hi - lo) * rate) / width, width, color, 10 ** (gain / 20), wh);
-  }, [data, width, rate, lo, hi, color, gain, wh]);
+    if (preview) {
+      const half = wh / 2,
+        scale = 10 ** (gain / 20) * (half - 2);
+      c.fillStyle = color;
+      for (let i = 0; i < envelopeBins; i++) {
+        const left = (((i * preview.count) / envelopeBins / rate - lo) * width) / (hi - lo);
+        const right = ((((i + 1) * preview.count) / envelopeBins / rate - lo) * width) / (hi - lo);
+        const low = preview.envelope[2 * i] * scale,
+          high = preview.envelope[2 * i + 1] * scale;
+        c.fillRect(
+          Math.floor(left),
+          half - high,
+          Math.ceil(right) - Math.floor(left),
+          Math.max(1, high - low),
+        );
+      }
+    } else wave(c, data, lo * rate, ((hi - lo) * rate) / width, width, color, 10 ** (gain / 20), wh);
+  }, [data, preview, width, rate, lo, hi, color, gain, wh]);
   useEffect(() => {
     if (!width || !sh) return;
-    const c = specCanvas.current!.getContext("2d")!;
-    const cols = (specCanvas.current!.width = Math.min(width, 1600));
-    specCanvas.current!.height = sh;
+    const canvas = specCanvas.current!;
+    const c = canvas.getContext("2d")!;
+    const cols = Math.min(width, 1600);
+    // Repaint the same preview in place, without flashing an empty canvas.
+    const prev = previewView.current;
+    if (
+      canvas.width !== cols ||
+      canvas.height !== sh ||
+      prev?.data !== data ||
+      prev.lo !== lo ||
+      prev.hi !== hi ||
+      prev.hzTop !== hzTop
+    ) {
+      canvas.width = cols;
+      canvas.height = sh;
+    }
+    previewView.current = preview ? { data, lo, hi, hzTop } : null;
     const image = c.createImageData(cols, sh),
       pixels = image.data;
+    if (preview) {
+      powers.current = null;
+      for (let x = 0; x < cols; x++) {
+        const col = Math.floor(((lo + ((hi - lo) * (x + 0.5)) / cols) * rate * columns) / preview.count);
+        if (col >= columns) break;
+        for (let row = 0; row < sh; row++) {
+          const band = Math.floor(((((row + 0.5) / sh) * hzTop * 2) / rate) * bands);
+          if (band >= bands) break;
+          const level = preview.spectrum[col * bands + band] * 0.5 - 120;
+          const rgb = palette[clamp(Math.round((1 + (level + gain) / floor) * 255), 0, 255)];
+          const index = 4 * ((sh - 1 - row) * cols + x);
+          pixels[index] = rgb[0];
+          pixels[index + 1] = rgb[1];
+          pixels[index + 2] = rgb[2];
+          pixels[index + 3] = 255;
+        }
+      }
+      c.putImageData(image, 0, 0);
+      return;
+    }
     const values = (powers.current = new Float32Array(sh * cols));
     values.fill(-Infinity);
     const { n, frame } = analyzer(rate, windowMs);
@@ -167,7 +223,7 @@ export function Plot({
     }
     draw();
     return () => cancelAnimationFrame(id);
-  }, [width, data, rate, lo, hi, hzTop, floor, windowMs, wh, sh, gain]);
+  }, [width, data, preview, rate, lo, hi, hzTop, floor, windowMs, wh, sh, gain]);
   const at = (x: number) => lo + clamp(x / width, 0, 1) * (hi - lo);
   const pct = (t: number) => ((t - lo) / (hi - lo)) * 100 + "%";
   const limit = (10 ** (-gain / 20)).toPrecision(2).replace(/^0\./, ".");
@@ -228,6 +284,11 @@ export function Plot({
       >
         {wh > 0 && <canvas aria-label={tr("wave")} ref={waveCanvas} style={{ height: wh }} />}
         {sh > 0 && <canvas aria-label={tr("spec")} ref={specCanvas} style={{ height: sh }} />}
+        {preview && (
+          <div className="ss-preview">
+            {tr("preview")} · {progress}%
+          </div>
+        )}
         {selection && (
           <div
             className="ss-selection"
@@ -247,13 +308,15 @@ export function Plot({
               }}
             >
               {clock(page + at(hover.x), hi - lo < 0.1 ? 6 : 3)}{" "}
-              {y >= 0 && y < sh
-                ? Math.round((1 - (y + 0.5) / sh) * hzTop) +
-                  " Hz  " +
-                  (Number.isFinite(level) ? level!.toFixed(1) + " dB" : "")
-                : y < 0 && y >= -wh
-                  ? " · " + (data[Math.floor(at(hover.x) * rate)]?.toFixed(4) ?? "")
-                  : ""}
+              {preview
+                ? tr("preview")
+                : y >= 0 && y < sh
+                  ? Math.round((1 - (y + 0.5) / sh) * hzTop) +
+                    " Hz  " +
+                    (Number.isFinite(level) ? level!.toFixed(1) + " dB" : "")
+                  : y < 0 && y >= -wh
+                    ? " · " + (data[Math.floor(at(hover.x) * rate)]?.toFixed(4) ?? "")
+                    : ""}
             </div>
           </>
         )}

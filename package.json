@@ -1,7 +1,7 @@
 {
   "name": "speech-scope",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
@@ -18,7 +18,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node tests/measurement.mjs && node tests/audio.mjs",
-    "test:browser": "node tests/array.mjs && node tests/browser.mjs",
+    "test:browser": "node tests/progressive.mjs && node tests/array.mjs && node tests/browser.mjs",
     "screenshots": "node tests/screenshots.mjs"
   },
   "devDependencies": {

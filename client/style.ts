@@ -120,6 +120,10 @@ export const css = `
 .scope-app .ss-tag{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:18px}
 .scope-app .ss-grid{align-items:center;font-family:var(--mono)}
 .scope-app .axis div{padding-block:2px}
+.scope-app .ss-loading{min-width:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center;background:#18212d;color:var(--muted);font-size:12px;gap:10px}
+.scope-app .ss-loading>*{margin:0 14px}
+.scope-app .ss-loading progress{width:calc(100% - 28px);accent-color:var(--mint)}
+.scope-app .ss-preview{position:absolute;top:4px;right:5px;background:#0b1528eb;color:#c3d6ed;border:1px solid #53677d;border-radius:4px;padding:3px 6px;font:11px var(--mono);pointer-events:none}
 .scope-app .ss-state{align-self:center;grid-column:2/-1;text-align:center;overflow-wrap:anywhere}
 .scope-app .levels{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:6px;background:#18212d;padding:6px 14px;border-left:1px solid #324050;color:var(--muted);font-size:11px}
 .scope-app .ss-stats{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}

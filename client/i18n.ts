@@ -1,5 +1,8 @@
 import { defineTranslations, useTranslation } from "@getpaseo/plugin/client";
 const en = {
+  loadingInfo: "Reading audio metadata…",
+  preview: "Preview",
+  buffering: "Cancel play",
   details: "Details",
   delay: "Lead",
   sampleUnit: "smp",
@@ -134,6 +137,9 @@ const en = {
   time: "Time",
 };
 const zh: Record<keyof typeof en, string> = {
+  loadingInfo: "正在读取音频信息…",
+  preview: "预览",
+  buffering: "取消待播",
   details: "详情",
   delay: "时差",
   sampleUnit: "点",

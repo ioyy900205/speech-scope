@@ -91,3 +91,26 @@ export const measureRpc = defineRpc({
   }),
   output: measurement,
 });
+
+// Each preview and its exact PCM blocks refer to one immutable channel segment.
+const segment = source.extend({
+  stamp: z.string(),
+  channel: z.number().int().min(-1).max(1023),
+  start: z.number().nonnegative(),
+  count: z.number().int().min(1).max(1536000),
+});
+export const previewRpc = defineRpc({
+  name: "audio.preview",
+  permissions: "daemon.manage",
+  input: segment,
+  output: z.instanceof(Uint8Array),
+});
+export const chunkRpc = defineRpc({
+  name: "audio.chunk",
+  permissions: "daemon.manage",
+  input: segment.extend({
+    offset: z.number().int().nonnegative().max(1536000),
+    length: z.number().int().positive().max(blockSamples),
+  }),
+  output: z.instanceof(Uint8Array),
+});

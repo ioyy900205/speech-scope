@@ -1,5 +1,8 @@
+import { probeWave, waveChannel } from "./wave";
 import type { RpcInput } from "@getpaseo/plugin";
-import type { measureRpc } from "../shared/audio";
+import { renderPreview } from "./preview";
+import { AudioCache, pack } from "../shared/preview";
+import type { measureRpc, previewRpc, chunkRpc } from "../shared/audio";
 import { measurement } from "./measurement";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -120,6 +123,12 @@ async function probeCached(path: string, raw: Raw | undefined, stamp: string): P
   const key = JSON.stringify([path, stamp, raw]);
   const known = cache.get(key);
   if (known) return known;
+  const result = (await probeWave(path, stamp)) ?? (await probeMedia(path, raw, stamp));
+  if (cache.size >= 128) cache.delete(cache.keys().next().value!);
+  cache.set(key, result);
+  return result;
+}
+async function probeMedia(path: string, raw: Raw | undefined, stamp: string): Promise<AudioInfo> {
   const info = JSON.parse(
     (
       await media("ffprobe", [
@@ -142,7 +151,7 @@ async function probeCached(path: string, raw: Raw | undefined, stamp: string): P
       "No audio stream with a valid duration was found.",
       "找不到带有效时长的音频流。",
     );
-  const result: AudioInfo = {
+  return {
     kind: "audio",
     path,
     stamp,
@@ -152,9 +161,6 @@ async function probeCached(path: string, raw: Raw | undefined, stamp: string): P
     duration,
     codec: s.codec_name,
   };
-  if (cache.size >= 128) cache.delete(cache.keys().next().value!);
-  cache.set(key, result);
-  return result;
 }
 
 export async function samples(input: {
@@ -166,15 +172,18 @@ export async function samples(input: {
   count: number;
 }) {
   const info = await checked(input);
-  // Averages use equal coefficients even for multichannel microphone arrays.
-  if (input.channel >= info.channels)
-    throw new AudioError("The selected channel does not exist.", "所选通道不存在。");
-  const filter =
-    input.channel < 0
-      ? "pan=mono|c0<" + Array.from({ length: info.channels }, (_, i) => "c" + i).join("+")
-      : "pan=mono|c0=c" + input.channel;
+  const filter = channelFilter(info, input.channel);
   const data = await decode(info, input.start, input.count, filter);
   return new Uint8Array(data);
+}
+
+function channelFilter(info: AudioInfo, channel: number) {
+  // Averages use equal coefficients even for multichannel microphone arrays.
+  if (channel >= info.channels)
+    throw new AudioError("The selected channel does not exist.", "所选通道不存在。");
+  return channel < 0
+    ? "pan=mono|c0<" + Array.from({ length: info.channels }, (_, i) => "c" + i).join("+")
+    : "pan=mono|c0=c" + channel;
 }
 
 async function checked(input: { path: string; raw?: Raw; stamp: string }) {
@@ -244,4 +253,36 @@ export async function measure(input: RpcInput<typeof measureRpc>) {
     if (x.length < channels * count) break;
   }
   return analysis.result();
+}
+
+const decoded = new AudioCache(64 * 1024 * 1024);
+async function segment(input: RpcInput<typeof previewRpc>) {
+  const info = await checked(input);
+  if (input.count > info.rate * 30 + 1 || input.channel >= info.channels)
+    throw new AudioError("Invalid channel or segment.", "通道或分段无效。");
+  const key = JSON.stringify([info.path, info.stamp, info.raw, input.channel, input.start, input.count]);
+  let data = decoded.get(key);
+  if (!data) {
+    data = await waveChannel(info, input.start, input.count, input.channel);
+    if (!data) {
+      const bytes = await decode(info, input.start, input.count, channelFilter(info, input.channel));
+      data =
+        bytes.byteOffset % 4
+          ? new Float32Array(new Uint8Array(bytes).buffer)
+          : new Float32Array(bytes.buffer, bytes.byteOffset, bytes.length / 4);
+      for (let i = 0; i < data.length; i++) if (!Number.isFinite(data[i])) data[i] = 0;
+    }
+    decoded.put(key, data);
+  }
+  return { data, rate: info.rate };
+}
+export async function preview(input: RpcInput<typeof previewRpc>) {
+  const { data, rate } = await segment(input);
+  return renderPreview(data, rate);
+}
+export async function chunk(input: RpcInput<typeof chunkRpc>) {
+  const { data } = await segment(input);
+  if (input.offset + input.length > data.length)
+    throw new AudioError("Invalid sample range.", "采样范围无效。");
+  return pack(data.subarray(input.offset, input.offset + input.length));
 }

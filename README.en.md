@@ -25,6 +25,14 @@ Once the plugin is running, open a recording in Explorer or search the workspace
 4. **Fixed scale** shows raw levels by default. **Linked auto** uses the highest peak across all displayed tracks in this segment, including muted tracks, to apply one common display gain. **Per track** adjusts each track independently. Both automatic modes target −1 dBFS with a maximum boost of 60 dB. Use **Display settings** for window length, frequency limit, dynamic range and track height. On narrow panels, click the speed button to adjust playback volume. **Original level** switches to peak matching for playback, targeting −6 dBFS per segment with at most 60 dB of gain. Lower your headphones first. Changing speed changes pitch.
 5. Files start together at zero. Model delay is not compensated. Segments last up to 30 seconds and shorten at high sample rates. Enter a start time in seconds to inspect a passage spanning a boundary.
 
+## Preview and sample accuracy
+
+Segments over 48,000 samples per track show a low-resolution waveform and spectrogram first. The **Preview** percentage tracks the original samples received for that track. Drag to select or zoom immediately. The selection loads first, followed by the visible interval. When enough samples arrive, the badge disappears and the spectrogram redraws using the current window length. Short segments load directly.
+
+Playback, level readings, numeric hover values and channel analysis use decoded samples. Pressing Play early queues playback until all enabled tracks have the selection, or the entire segment if nothing is selected. Press **Cancel play** to cancel pending playback while loading continues.
+
+The host can read common 16-bit PCM and 32-bit float WAV files directly. FFmpeg handles other formats and unsupported WAV layouts. Blocks travel as signed 16-bit PCM only when every decoded sample can be restored exactly. Other blocks use float32. Client and host each cache up to 64 MiB of samples in memory, keyed by file revision, channel, segment and decoding settings. The plugin does not write this cache to disk.
+
 ## Inspect the same instant across tracks
 
 Hover over a waveform, spectrogram or the shared ruler to show a cyan time guide on every displayed track. The active track adds a horizontal guide and local readings. The white line marks playback position. Hold **Ctrl** (or **⌘** on Mac) and scroll up to zoom in or down to zoom out. Trackpad pinch gestures also zoom around the pointer. Use the slider at the left of the ruler to pan, or **Fit segment** to restore the view without clearing the selection. Unmodified scrolling moves through the tracks.
@@ -44,7 +52,7 @@ Drag across at least 0.1 s of clear speech in a multichannel recording. The summ
 
 Peak, RMS and full-scale sample counts use the selection or the visible interval. Values with absolute amplitude at least 1 count as full scale. This count alone cannot establish clipping. The spectrogram uses an 8–128 ms periodic Hann window, 32 ms by default. Select a common frequency limit when comparing different sample rates.
 
-The plugin requires `daemon.manage` and can list directories and read supported audio files accessible to the daemon account, including outside the workspace. FFprobe and FFmpeg run on the host. File information and decoded float32 samples travel over Paseo to the client for plotting and playback. The plugin does not write to recordings or send audio to an external analysis service.
+The plugin requires `daemon.manage` and can list directories and read supported audio files accessible to the daemon account, including outside the workspace. FFprobe and FFmpeg run on the host. File information, previews and decoded samples travel over Paseo to the client for plotting and playback. The plugin does not write to recordings or send audio to an external analysis service.
 
 ## Develop locally
 

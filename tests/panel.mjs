@@ -19,13 +19,13 @@ export async function mountPanel(c, browser, file, locale = "zh-CN", height = 10
  const modules={"react":React,"react/jsx-runtime":jsx,"zod":zod,"@getpaseo/plugin":{defineRpc:x=>x},
  "@getpaseo/plugin/client":{...translations,useWorkspace:(_,f)=>f({directory:root}),useRpc:contract=>async input=>{
   const result=await window.rpc(contract.name,input);
-  const data=contract.name==="audio.samples"?Uint8Array.fromBase64(result):result;
+  const data=["audio.samples","audio.preview","audio.chunk"].includes(contract.name)?Uint8Array.fromBase64(result):result;
   return contract.output.parse(data);
  }}};
  const entry=${plugin.clientBundle}(id=>modules[id]);
  let filePanel;
  entry.default({addWorkspacePanel(){},addFilePanel(p){filePanel=p},addCommandCenterItem(){}});
- const panel=React.createElement(filePanel.Component,{file:{path:${JSON.stringify(file)},watch:()=>()=>{}}});
+ const panel=React.createElement(filePanel.Component,{host:{id:"test-host"},file:{path:${JSON.stringify(file)},watch:()=>()=>{}}});
  createRoot(document.getElementById("app")).render(React.createElement(translations.PluginTranslationProvider,{runtime},panel));
  `,
       resolveDir: process.cwd(),
@@ -45,7 +45,9 @@ export async function mountPanel(c, browser, file, locale = "zh-CN", height = 10
   });
   await page.exposeFunction("rpc", async (name, input) => {
     const response = await c.invokePluginRpc("speech-scope", name, input);
-    return name === "audio.samples" ? Buffer.from(response).toString("base64") : response;
+    return ["audio.samples", "audio.preview", "audio.chunk"].includes(name)
+      ? Buffer.from(response).toString("base64")
+      : response;
   });
   await page.setContent(
     '<style>body{margin:0}#app{display:flex;height:100vh}</style><div id="app"></div>',

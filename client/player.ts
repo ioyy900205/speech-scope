@@ -95,6 +95,12 @@ export class Player {
     }
     for (const { source } of added) this.start(source, now);
   }
+  // Unlock audio during the user's click, even when PCM is still arriving.
+  prepare() {
+    const ctx = (this.context ??= new AudioContext());
+    void ctx.resume();
+    return ctx;
+  }
   play(
     inputs: Input[],
     where: number,
@@ -104,8 +110,7 @@ export class Player {
     done: (t: number) => void,
   ) {
     this.stop();
-    const ctx = (this.context ??= new AudioContext());
-    void ctx.resume();
+    const ctx = this.prepare();
     this.a = start;
     this.b = end;
     this.offset = where >= end - 0.00001 || where < start ? start : where;

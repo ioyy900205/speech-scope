@@ -1,21 +1,13 @@
+import { useAudio, gainFor, ready, type AudioSource, type AudioState } from "./loading";
 import { usePlotNavigation } from "./navigation";
 import { Timeline, Interval } from "./timeline";
 import { Comparison, useAnalysis, Readout, type Reading, type Measure } from "./comparison";
 import { useText } from "./i18n";
 import { Fragment, useEffect, useRef, useState, useMemo } from "react";
 import type { RpcInput } from "@getpaseo/plugin";
-import {
-  openRpc,
-  samplesRpc,
-  blockSamples,
-  encodings,
-  isRaw,
-  type Raw,
-  type Listing,
-  type AudioInfo,
-} from "../shared/audio";
+import { openRpc, encodings, isRaw, type Raw, type Listing, type AudioInfo } from "../shared/audio";
 import { Player } from "./player";
-import { clamp, clock, gradient, stats, peakGain } from "./dsp";
+import { clamp, clock, gradient, stats } from "./dsp";
 import { Plot, type Span } from "./plot";
 import { css } from "./style";
 
@@ -24,7 +16,7 @@ type Props = {
   root: string;
   initial?: string;
   open: (i: RpcInput<typeof openRpc>) => Promise<AudioInfo | Listing>;
-  samples: (i: RpcInput<typeof samplesRpc>) => Promise<Uint8Array>;
+  source: AudioSource;
 };
 type Track = AudioInfo & { audible: boolean; id: number; group: number; channel: number };
 const name = (p: string) => p.slice(p.lastIndexOf("/") + 1);
@@ -32,20 +24,6 @@ const parent = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 const join = (p: string, f: string) => p.replace(/\/$/, "") + "/" + f;
 const defaultChannels = 4;
 const label = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : String(i + 1));
-// Bound concurrent FFmpeg requests when a large microphone array is expanded.
-const waiting: Array<() => void> = [];
-let running = 0;
-async function decode(load: () => Promise<void>) {
-  if (running >= 4) await new Promise<void>((resolve) => waiting.push(resolve));
-  else running++;
-  try {
-    await load();
-  } finally {
-    const next = waiting.shift();
-    if (next) next();
-    else running--;
-  }
-}
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 function Levels({
   x,
@@ -120,53 +98,6 @@ function FileName({ track: t }: { track: Track }) {
     </div>
   );
 }
-function useAudio(t: Track, page: number, span: number, samples: Props["samples"]) {
-  const [state, set] = useState<{
-    key: string;
-    data?: Float32Array;
-    error?: string;
-    progress?: number;
-  }>();
-  const key = [t.id, t.channel, page, span].join("-");
-  const rpc = useRef(samples);
-  rpc.current = samples;
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      if (cancelled) return;
-      // Container durations can be estimates. Let the decoder determine the last sample.
-      const size = page >= t.duration ? 0 : Math.max(0, Math.round(span * t.rate));
-      const result = new Float32Array(size);
-      let got = 0;
-      while (got < size) {
-        const count = Math.min(blockSamples, size - got);
-        const bytes = await rpc.current({
-          path: t.path,
-          raw: t.raw,
-          stamp: t.stamp,
-          start: page + got / t.rate,
-          count,
-          channel: t.channel,
-        });
-        if (cancelled) return;
-        const block = new Float32Array(new Uint8Array(bytes).buffer);
-        result.set(block, got);
-        got += block.length;
-        if (block.length < count || page + got / t.rate >= t.duration) break;
-        set({ key, progress: got / size });
-      }
-      for (let i = 0; i < got; i++) if (!Number.isFinite(result[i])) result[i] = 0;
-      if (!cancelled) set({ key, data: result.subarray(0, got) });
-    }
-    decode(load).catch((e) => {
-      if (!cancelled) set({ key, error: msg(e) });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [key]);
-  return state?.key === key ? state : undefined;
-}
 type StripProps = {
   compact: boolean;
   scale: string;
@@ -185,8 +116,8 @@ type StripProps = {
   windowMs: number;
   floor: number;
   maxHz: number;
-  samples: Props["samples"];
-  register: (k: number, x?: Float32Array) => void;
+  source: AudioSource;
+  register: (k: number, x?: AudioState) => void;
   toggleSound: (solo: boolean) => void;
   remove: () => void;
   change: (ch: number) => void;
@@ -198,13 +129,19 @@ function Strip(p: StripProps) {
   const t = p.track,
     row = p.row;
   const channel = t.channel < 0 ? tr("mix") : "CH " + (t.channel + 1);
-  const state = useAudio(t, p.page, p.span, p.samples),
+  const state = useAudio(t, p.page, p.span, p.source, p.selection, p.view, p.windowMs),
     x = state?.data;
-  const gain = p.scale === "joint" ? p.commonGain : p.scale === "auto" && x ? peakGain(x) : 0;
+  const gain = p.scale === "joint" ? p.commonGain : p.scale === "auto" ? gainFor(state) : 0;
+  const preview = ready(state, t.rate, p.view, Math.ceil((t.rate * p.windowMs) / 2000) + 1)
+    ? undefined
+    : state?.preview;
+  const complete = ready(state, t.rate, p.selection ?? p.view);
+  const progress = Math.floor(100 * (state?.progress ?? 0));
+
   useEffect(() => {
-    p.register(t.id, x);
+    p.register(t.id, state);
     return () => p.register(t.id);
-  }, [x, t.id]);
+  }, [state, t.id]);
   return (
     <section
       className={"ss-strip" + (t.audible ? " current" : "")}
@@ -297,6 +234,8 @@ function Strip(p: StripProps) {
             compact={p.compact}
             gain={gain}
             data={x}
+            preview={preview}
+            progress={progress}
             rate={t.rate}
             page={p.page}
             view={p.view}
@@ -309,14 +248,29 @@ function Strip(p: StripProps) {
             windowMs={p.windowMs}
             onPick={p.pick}
           />
-          <Levels
-            x={x}
-            rate={t.rate}
-            range={p.selection ?? p.view}
-            row={row}
-            radius={p.radius}
-            gain={gain}
-          />
+          {complete ? (
+            <Levels
+              x={x}
+              rate={t.rate}
+              range={p.selection ?? p.view}
+              row={row}
+              radius={p.radius}
+              gain={gain}
+            />
+          ) : (
+            <div className="ss-loading">
+              {row ? (
+                <Readout row={row} radius={p.radius} />
+              ) : (
+                <>
+                  <span>
+                    {tr("loadingSamples")} {progress}%
+                  </span>
+                  <progress value={progress} max={100} />
+                </>
+              )}
+            </div>
+          )}
         </>
       ) : (
         <div className={"ss-state" + (state?.error ? " warn" : "")}>
@@ -330,7 +284,7 @@ function Strip(p: StripProps) {
   );
 }
 
-export function Studio({ root, initial, open, samples, measure }: Props) {
+export function Studio({ root, initial, open, source, measure }: Props) {
   const tr = useText();
   const [target, choose] = useState<number>();
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -376,7 +330,8 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
     [playing, setPlaying] = useState(false);
   const id = useRef(0),
     request = useRef(0),
-    samplesById = useRef(new Map<number, Float32Array>());
+    samplesById = useRef(new Map<number, AudioState>());
+  const [buffering, buffer] = useState(false);
   const [player] = useState(() => new Player());
   const duration = Math.max(0, ...tracks.map((t) => t.duration));
   const windowSec = Math.min(30, Math.floor(1536000 / Math.max(1, ...tracks.map((t) => t.rate))) || 1);
@@ -386,6 +341,7 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
   const current = tracks[0];
   const enabled = tracks.filter((t) => t.audible).length;
   function stop() {
+    buffer(false);
     if (player.playing) seek(player.time);
     player.stop();
     setPlaying(false);
@@ -402,14 +358,19 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
   }
   function inputs() {
     return tracks.flatMap((t) => {
-      const data = samplesById.current.get(t.id);
-      if (!t.audible || !data?.length) return [];
+      const state = samplesById.current.get(t.id);
+      const data = state?.data;
+      if (!t.audible || !data?.length || !ready(state, t.rate, selection, 2)) return [];
       return [
-        { id: t.id, data, rate: t.rate, gain: volume * (match ? 10 ** (peakGain(data, -6) / 20) : 1) },
+        { id: t.id, data, rate: t.rate, gain: volume * (match ? 10 ** (gainFor(state, -6) / 20) : 1) },
       ];
     });
   }
   useEffect(() => {
+    if (buffering) {
+      play();
+      return;
+    }
     if (!player.playing) return;
     try {
       player.mix(inputs());
@@ -421,6 +382,17 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
   function play(time = cursor, cycling = loop, rate = speed) {
     try {
       fail("");
+      for (const t of tracks) {
+        if (!t.audible) continue;
+        const state = samplesById.current.get(t.id);
+        if (state?.error) throw new Error(state.error);
+        if (!ready(state, t.rate, selection, 2)) {
+          player.prepare();
+          buffer(true);
+          return;
+        }
+      }
+      buffer(false);
       player.play(inputs(), time, selection ?? [0, span], cycling, rate, (end) => {
         setPlaying(false);
         seek(end);
@@ -439,10 +411,10 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
     );
   }
   function toggle() {
-    if (player.playing) stop();
+    if (player.playing || buffering) stop();
     else play();
   }
-  function register(k: number, x?: Float32Array) {
+  function register(k: number, x?: AudioState) {
     if (x) samplesById.current.set(k, x);
     else samplesById.current.delete(k);
     bumpLoaded((n) => n + 1);
@@ -482,7 +454,7 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
   const commonGain = useMemo(() => {
     if (scale !== "joint") return 0;
     let gain = Infinity;
-    for (const data of samplesById.current.values()) gain = Math.min(gain, peakGain(data, -1, Infinity));
+    for (const data of samplesById.current.values()) gain = Math.min(gain, gainFor(data, -1, Infinity));
     return Number.isFinite(gain) ? gain : 0;
   }, [scale, loaded]);
   function fileHeader(t: Track) {
@@ -692,7 +664,7 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
           {current ? (
             <>
               <button className="play" onClick={toggle} title={tr("space")}>
-                {playing ? tr("pause") : tr("play")}
+                {buffering ? tr("buffering") : playing ? tr("pause") : tr("play")}
               </button>
               <button
                 onClick={() => {
@@ -845,6 +817,11 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
           <button aria-label={tr("clear")} onClick={() => fail("")}>
             ×
           </button>
+        </div>
+      )}
+      {loading && !browser && !current && (
+        <div className="ss-row" role="status">
+          {tr("loadingInfo")}
         </div>
       )}
       {browser && (
@@ -1206,8 +1183,7 @@ export function Studio({ root, initial, open, samples, measure }: Props) {
                   commonGain={commonGain}
                   track={t}
                   index={i}
-
-                  samples={samples}
+                  source={source}
                   page={page}
                   span={span}
                   cursor={cursor}
